@@ -4,7 +4,7 @@ import { Bell, ChevronDown, Menu, Search, UserRound } from 'lucide-react';
 import { ROUTES, session } from '../config';
 import { useNotifications } from '../hooks/useNotifications';
 
-export default function TransactionAnalysisHeader({ query, onSearch, onToggleSidebar }) {
+export default function TransactionAnalysisHeader({ title = 'Transaction Analysis', query, onSearch, onToggleSidebar }) {
   const { items, unread, error, markRead } = useNotifications();
   const [open, setOpen] = useState(null);
   const [online, setOnline] = useState(navigator.onLine);
@@ -24,7 +24,7 @@ export default function TransactionAnalysisHeader({ query, onSearch, onToggleSid
   return (
     <header className="dt-header" onKeyDown={(e) => e.key === 'Escape' && setOpen(null)}>
       <button className="dt-icon-btn" aria-label="Toggle sidebar" onClick={onToggleSidebar}><Menu size={28} /></button>
-      <h2 className="dt-header-title">Transaction Analysis</h2>
+      <h2 className="dt-header-title">{title}</h2>
       <label className="dt-input dt-search">
         <Search size={18} />
         <input value={query} onChange={(e) => onSearch(e.target.value)} aria-label="Search"

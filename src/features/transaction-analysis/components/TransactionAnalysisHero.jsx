@@ -12,6 +12,26 @@ for (let x = 0; x < 360; x += 5) {
 }
 const NET = [[10, 84], [70, 46], [120, 92], [170, 40], [235, 74], [300, 22], [352, 66]];
 
+export function HeroArt() {
+  return (
+    <svg className="dt-hero-art" viewBox="0 0 520 110" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
+      {DOTS.map(([x, y]) => <circle key={`${x}-${y}`} cx={x} cy={y} r="1.2" className="art-dot" />)}
+      <polyline points={NET.map((p) => p.join(',')).join(' ')} className="art-line" />
+      {NET.map(([x, y]) => <circle key={x} cx={x} cy={y} r="2.5" className="art-node" />)}
+      <g transform="translate(428 55)">
+        <ellipse rx="78" ry="20" transform="rotate(-10)" className="art-orbit" />
+        <path d="M0 -48 L38 -34 V4 C38 28 20 42 0 50 C-20 42 -38 28 -38 4 V-34 Z" className="art-shield" />
+        <g className="art-print">
+          {[5, 10, 15, 20].map((r) => (
+            <path key={r} d={`M${-r} ${r * 0.7} V0 A${r} ${r} 0 0 1 ${r} 0 V${r * 0.35}`} />
+          ))}
+          <path d="M0 0 V14" />
+        </g>
+      </g>
+    </svg>
+  );
+}
+
 export default function TransactionAnalysisHero() {
   return (
     <>
@@ -29,21 +49,7 @@ export default function TransactionAnalysisHero() {
           <h1>Transaction <span>Analysis</span></h1>
           <p>Analyse transaction patterns, identify unusual financial activity and examine suspicious money movements.</p>
         </div>
-        <svg className="dt-hero-art" viewBox="0 0 520 110" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
-          {DOTS.map(([x, y]) => <circle key={`${x}-${y}`} cx={x} cy={y} r="1.2" className="art-dot" />)}
-          <polyline points={NET.map((p) => p.join(',')).join(' ')} className="art-line" />
-          {NET.map(([x, y]) => <circle key={x} cx={x} cy={y} r="2.5" className="art-node" />)}
-          <g transform="translate(428 55)">
-            <ellipse rx="78" ry="20" transform="rotate(-10)" className="art-orbit" />
-            <path d="M0 -48 L38 -34 V4 C38 28 20 42 0 50 C-20 42 -38 28 -38 4 V-34 Z" className="art-shield" />
-            <g className="art-print">
-              {[5, 10, 15, 20].map((r) => (
-                <path key={r} d={`M${-r} ${r * 0.7} V0 A${r} ${r} 0 0 1 ${r} 0 V${r * 0.35}`} />
-              ))}
-              <path d="M0 0 V14" />
-            </g>
-          </g>
-        </svg>
+        <HeroArt />
       </section>
     </>
   );

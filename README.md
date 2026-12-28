@@ -1,44 +1,104 @@
-# DigiTrace: Investigation Reports + Mule Account Detection
+# DigiTrace – Transaction Analysis page
 
-## See it first (needs only Node)
-    node mock-server/server.js
-Open http://localhost:5000. It opens on Investigation Reports with SAMPLE data: pick CASE001,
-enter account ACC_A, click **Generate Report**. Stop this server before starting your backend.
+## Try it on its own
+    npm install
+    npm run dev          # http://localhost:5173
+Your Node backend must be running at http://localhost:5000/api and must allow CORS
+from http://localhost:5173. Log in with an investigator account.
 
-## Add to your project
-1. Copy BOTH folders in `frontend/src/features/` into your `src/features/`.
-   The reports page reuses the sidebar, header, sign-in and API code in `mule-detection/`.
-   **Already copied the earlier Mule page? Keep your edited `config.js`, replace the rest.**
-2. Check `mule-detection/config.js` (routes, token storage key).
-3. Add the route inside your investigator-only guard:
+## Add it to your existing React project
+1. Copy `src/features/transaction-analysis/` into your project's `src/features/`.
+2. `npm install lucide-react react-router-dom` (skip any you already have).
+3. Edit `config.js`: route paths, and the localStorage keys your login uses for
+   the token, role, name and investigator ID.
+4. Add the route inside your existing protected investigator routes:
 
-       import InvestigationReportsRoute from './features/investigation-reports/InvestigationReportsRoute';
-       <Route path="/investigator/reports" element={<InvestigationReportsRoute />} />
+       import TransactionAnalysisPage from './features/transaction-analysis/TransactionAnalysisPage';
+       <Route path="/transaction-analysis" element={<TransactionAnalysisPage onToggleSidebar={yourToggleFn} />} />
 
-4. If you already have a sidebar and header, pass `showSidebar={false} showHeader={false}`.
-   The search box lives in the header, so hiding it also removes table search.
+5. You already have a sidebar: keep it and delete the `optional/` folder. Pass your
+   sidebar's toggle function as `onToggleSidebar`. For its Alerts badge, wrap your layout in
+   `NotificationsProvider` and read `useNotifications().unread` (both in
+   `hooks/useNotifications.jsx`), so notifications are polled only once.
+   If you have no sidebar, render `optional/InvestigatorShell` as the route element instead.
+6. If your dashboard already has a top header, remove `<TransactionAnalysisHeader>` from the page.
+   If it already has an API service, point `services/apiClient.js` at it.
 
-## How "Generate Report" works
-The API has no endpoint to create a report. The page reads the case, dataset, accounts and graph,
-and compiles a **draft** on screen. "Save draft as PDF" uses the browser's print dialog.
-"View / Download case PDF" calls `GET /api/cases/:caseId/report`; the server decides its contents,
-so your report type, sections and dates do not affect it.
+Do not copy `src/main.jsx` (test runner with its own test login).
 
-## API limitations
-| Need | Current behaviour |
+The project assumes Vite. For Create React App, replace `import.meta.env.VITE_API_BASE_URL`
+in `config.js` with `process.env.REACT_APP_API_BASE_URL`.
+
+## Where this differs from the screenshot (the API cannot supply these)
+| Screenshot | This page |
 |---|---|
-| List of cases | Only cases created from the Mule page in this browser, or type an ID |
-| Case's dataset | GET case does not return it; taken from that record, or typed by you (not verified) |
-| Report ID, review status | "Not assigned"; no review action |
-| Statistics | "Not Available" |
-| Report history and activity | Kept in this browser only; viewing again rebuilds from current data |
-| Transaction data | Taken from the graph endpoint |
+| Flagged Transactions | Flagged Accounts (`flaggedAccounts`) |
+| Suspicious Amount | Total amount of all transactions |
+| High-Risk Transactions | High-risk accounts |
+| Growth percentages | Omitted. Card graph lines are decoration only |
+| Transaction Type filter and column | Omitted |
+| Category donut (UPI, IMPS…) | Account risk donut |
+| Per-transaction risk score | Sender and receiver account levels |
+| Normal / Flagged chart lines | Amount, count, amount linked to HIGH-risk accounts |
 
-History is browser storage, not an audit record.
+The palette rule also replaces the green "Online" dot with cyan. The breadcrumb says
+"Home" as your text asks. The buttons at the bottom right of the screenshot were left out.
 
-## Proposed API extensions (not implemented)
-- `POST /api/cases/:caseId/reports` with accountId, reportType, dateRange, sections
-- `GET /api/reports`, `GET /api/reports/:reportId/activity`, `PATCH /api/reports/:reportId/review`
-- `GET /api/cases` to list cases, and return `datasetId` from `GET /api/cases/:caseId`
+## Behaviour to know about
+- "Suspicious Transactions" lists transactions where the sender or receiver is HIGH or
+  MEDIUM risk. This is a display rule chosen here, not a backend verdict. Tick
+  "Show all transactions" to see everything, or filter by one risk level.
+- The 7/30/90-day chart ranges end at the latest date in the filtered data, not today.
+  Dates are shown in IST.
+- "Online" reflects the browser's network connection, not server health.
+- Header search matches transaction and account IDs. It cannot search cases, because the
+  contract has no case-list endpoint.
+- Trace Transaction shows a "not connected" message until you set `TRACE_SUPPORTED = true`
+  in `config.js` and your network page reads `location.state`.
 
-To switch to server storage, replace `services/reportRepository.js`.
+## Proposed API additions (not implemented, not assumed)
+- `GET /api/datasets` – list datasets (today the last ID is remembered in the browser).
+- `GET /api/datasets/:datasetId` returning a not-yet-analysed status; the contract lists
+  only PROCESSING, COMPLETED and FAILED.
+- `GET /api/cases` – needed for case search.
+- A transaction type field and a transaction-level flag, if you want those screenshot features.
+- An `investigatorId` in the login response or JWT, so it need not be saved at login.
+
+# Alerts & Notifications page
+
+## Add it (after the steps above)
+1. Copy `src/features/alerts-notifications/` into your `src/features/`. It imports from
+   `transaction-analysis/`, so keep both folders side by side.
+2. If you copied the first version earlier, also replace these changed files:
+   `hooks/useNotifications.jsx`, `components/TransactionAnalysisHeader.jsx`,
+   `components/TransactionAnalysisHero.jsx` and `optional/InvestigatorShell.jsx`
+   (all inside `transaction-analysis/`). Your `config.js` does not need to change.
+3. Add a route for your existing Alerts path (`ROUTES.alerts` in config.js):
+
+       <Route path="/notifications" element={<AlertsNotificationsPage onToggleSidebar={yourToggleFn} />} />
+
+4. For one shared poll and badge, wrap your whole investigator layout in `NotificationsProvider`.
+
+## What works with the current contract (`id`, `message`, `read`)
+Listing, 10-second polling, total and unread counts, sidebar and bell badges, All and Unread
+filters, message search, details popup, Mark as Read, and Mark All as Read (one PATCH per
+unread notification).
+
+## What switches on only when the backend sends more (proposed, not in the contract)
+| Optional field | Enables |
+|---|---|
+| `severity`: CRITICAL, HIGH, MEDIUM, INFO | Critical card and filter, priority badges, summary chart. High Priority = CRITICAL + HIGH |
+| `type`: HIGH_RISK_ACCOUNT, SUSPICIOUS_NETWORK, UNUSUAL_TRANSACTION, CASE_ASSIGNED, RISK_SCORE_UPDATED | Alert titles, icons, type filter |
+| `caseId` | View Case, case ID search |
+| `createdAt` (ISO 8601) | Date and time, date filter, newest-first order |
+| `status`: ACTIVE, RESOLVED | Resolved filter |
+
+Update the contract document before the backend adds these. No bulk, resolve or filtering
+endpoints are called.
+
+Set `CASE_DEEPLINK_SUPPORTED = true` in `alerts-notifications/config.js` once your Cases page
+reads `location.state.caseId`. Until then View Case shows the case in a popup with a button
+to the Cases page.
+
+As with the first page: the breadcrumb says "Home", red and green in the screenshot became
+gold and cyan, and the card graph lines are decoration only.

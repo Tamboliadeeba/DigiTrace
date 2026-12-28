@@ -39,7 +39,8 @@ function Sidebar({ onNavigate }) {
   );
 }
 
-export default function InvestigatorShell() {
+// `page` is any component that accepts `onToggleSidebar`.
+export default function InvestigatorShell({ page: Page = TransactionAnalysisPage }) {
   const [collapsed, setCollapsed] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const toggle = () => (window.innerWidth <= 900 ? setDrawer((v) => !v) : setCollapsed((v) => !v));
@@ -48,7 +49,7 @@ export default function InvestigatorShell() {
       <div className={`dt-shell ${collapsed ? 'collapsed' : ''} ${drawer ? 'drawer' : ''}`}>
         <Sidebar onNavigate={() => setDrawer(false)} />
         <button className="dt-scrim" aria-label="Close menu" onClick={() => setDrawer(false)} />
-        <TransactionAnalysisPage onToggleSidebar={toggle} />
+        <Page onToggleSidebar={toggle} />
       </div>
     </NotificationsProvider>
   );
