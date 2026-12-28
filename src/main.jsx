@@ -4,6 +4,8 @@ import { useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import InvestigatorShell from './features/transaction-analysis/optional/InvestigatorShell';
 import AlertsNotificationsPage from './features/alerts-notifications/AlertsNotificationsPage';
+import SettingsPage from './features/settings/SettingsPage';
+import { defaultViewPath } from './features/shared/preferences';
 import { API_BASE_URL, ROUTES, session } from './features/transaction-analysis/config';
 
 function TestLogin() {
@@ -22,7 +24,8 @@ function TestLogin() {
       localStorage.setItem('role', data.role);
       localStorage.setItem('name', data.name);
       localStorage.setItem('investigatorId', form.investigatorId);
-      navigate(ROUTES.transactions);
+      // Only these pages exist in the test runner; unknown paths fall back to Transaction Analysis.
+      navigate(defaultViewPath());
     } catch (err) {
       setError(err.message);
     }
@@ -51,6 +54,7 @@ createRoot(document.getElementById('root')).render(
       <Route path={ROUTES.login} element={<TestLogin />} />
       <Route path={ROUTES.transactions} element={<Protected />} />
       <Route path={ROUTES.alerts} element={<Protected page={AlertsNotificationsPage} />} />
+      <Route path={ROUTES.settings} element={<Protected page={SettingsPage} />} />
       <Route path="*" element={<Navigate to={ROUTES.transactions} replace />} />
     </Routes>
   </BrowserRouter>,

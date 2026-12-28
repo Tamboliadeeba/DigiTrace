@@ -1,3 +1,4 @@
+import { useLocation } from 'react-router-dom';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import TransactionAnalysisHeader from './components/TransactionAnalysisHeader';
 import TransactionAnalysisHero from './components/TransactionAnalysisHero';
@@ -11,13 +12,16 @@ import TransactionDetails from './components/TransactionDetails';
 import DatasetUpload from './components/DatasetUpload';
 import { NotificationsProvider } from './hooks/useNotifications';
 import { useDataset } from './hooks/useDataset';
+import { getPrefs } from '../shared/preferences';
 import { EMPTY_FILTERS, filterEdges, involves, riskMap, totalAmount } from './utils/transactions';
 import logo from './assets/logo.png';
 import './styles.css';
 
 export default function TransactionAnalysisPage({ onToggleSidebar }) {
   const dataset = useDataset();
-  const [filters, setFilters] = useState(EMPTY_FILTERS);
+  const location = useLocation();
+  const [filters, setFilters] = useState(() => ({ ...EMPTY_FILTERS, query: location.state?.query || '' }));
+  const display = getPrefs().analyticsDisplay;
   const [selected, setSelected] = useState(null);
   const [showAll, setShowAll] = useState(false);
   const details = useRef(null);
@@ -58,14 +62,22 @@ export default function TransactionAnalysisPage({ onToggleSidebar }) {
             flagged={dataset.flaggedAccounts} amount={graph ? totalAmount(graph.edges) : null} highRisk={dataset.highRisk} />
           <TransactionFilters onApply={(f) => setFilters((old) => ({ ...old, ...f }))} />
           <div className="dt-grid">
-            <TransactionActivityChart edges={filtered} risks={risks} emptyText={emptyText} />
-            <div className="dt-side">
-              <TransactionVolumeChart edges={filtered} emptyText={emptyText} />
-              <AccountRiskDistribution nodes={graph?.nodes} emptyText={emptyText} />
-            </div>
-            <SuspiciousTransactions edges={rows} risks={risks} selectedId={selected?.id} onView={view}
-              showAll={showAll} onShowAll={setShowAll} riskFiltered={riskFiltered} emptyText={emptyText} />
-            <TransactionDetails ref={details} edge={selected} datasetId={datasetId} />
+            {display !== 'tables' && (
+              <>
+                <TransactionActivityChart edges={filtered} risks={risks} emptyText={emptyText} />
+                <div className="dt-side">
+                  <TransactionVolumeChart edges={filtered} emptyText={emptyText} />
+                  <AccountRiskDistribution nodes={graph?.nodes} emptyText={emptyText} />
+                </div>
+              </>
+            )}
+            {display !== 'charts' && (
+              <>
+                <SuspiciousTransactions edges={rows} risks={risks} selectedId={selected?.id} onView={view}
+                  showAll={showAll} onShowAll={setShowAll} riskFiltered={riskFiltered} emptyText={emptyText} />
+                <TransactionDetails ref={details} edge={selected} datasetId={datasetId} />
+              </>
+            )}
           </div>
           <footer className="dt-card dt-footer">
             <img src={logo} alt="" /><b>Digi<span>Trace</span></b><em>Uncover. Investigate. Prevent.</em><hr />

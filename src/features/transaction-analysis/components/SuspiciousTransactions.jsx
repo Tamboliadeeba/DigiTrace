@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight, TriangleAlert } from 'lucide-react';
 import CardHeader from './CardHeader';
+import { getPrefs } from '../../shared/preferences';
 import { count, dateTime, money } from '../utils/format';
 
-const PAGE = 8;
 export const RiskPill = ({ level }) => <span className={`dt-pill ${level || ''}`}>{level || 'N/A'}</span>;
 
 export default function SuspiciousTransactions({ edges, risks, selectedId, onView, showAll, onShowAll, riskFiltered, emptyText }) {
+  const PAGE = getPrefs().rowsPerPage;
   const [page, setPage] = useState(0);
   useEffect(() => setPage(0), [edges]);
   const pages = Math.max(1, Math.ceil(edges.length / PAGE));

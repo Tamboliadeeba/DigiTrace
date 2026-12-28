@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ChartColumn } from 'lucide-react';
 import CardHeader from './CardHeader';
+import { getPrefs } from '../../shared/preferences';
 import { dailySeries, latestDay } from '../utils/transactions';
 import { axisNumber, count, money, shortDay } from '../utils/format';
 
@@ -13,7 +14,7 @@ const nice = (v) => {
 };
 
 export default function TransactionActivityChart({ edges, risks, emptyText }) {
-  const [days, setDays] = useState(30);
+  const [days, setDays] = useState(() => getPrefs().dateRange);
   const [hover, setHover] = useState(null);
   const end = latestDay(edges);
   const points = dailySeries(edges, risks, days, end);

@@ -4,7 +4,7 @@ import { Bell, ChevronDown, Menu, Search, UserRound } from 'lucide-react';
 import { ROUTES, session } from '../config';
 import { useNotifications } from '../hooks/useNotifications';
 
-export default function TransactionAnalysisHeader({ title = 'Transaction Analysis', query, onSearch, onToggleSidebar }) {
+export default function TransactionAnalysisHeader({ title = 'Transaction Analysis', query, onSearch, onSubmitSearch, onToggleSidebar }) {
   const { items, unread, error, markRead } = useNotifications();
   const [open, setOpen] = useState(null);
   const [online, setOnline] = useState(navigator.onLine);
@@ -28,6 +28,7 @@ export default function TransactionAnalysisHeader({ title = 'Transaction Analysi
       <label className="dt-input dt-search">
         <Search size={18} />
         <input value={query} onChange={(e) => onSearch(e.target.value)} aria-label="Search"
+          onKeyDown={(e) => e.key === 'Enter' && onSubmitSearch?.(query)}
           placeholder="Search cases, accounts or transactions..." />
       </label>
 

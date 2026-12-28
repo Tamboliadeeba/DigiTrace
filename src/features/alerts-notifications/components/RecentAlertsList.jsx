@@ -3,11 +3,12 @@ import { Bell, Clock } from 'lucide-react';
 import CardHeader from '../../transaction-analysis/components/CardHeader';
 import { date, time } from '../../transaction-analysis/utils/format';
 import { severityOf, typeInfo } from '../utils/alerts';
+import { getPrefs } from '../../shared/preferences';
 import AlertPriorityBadge from './AlertPriorityBadge';
 
-const PAGE = 10;
 
 export default function RecentAlertsList({ alerts, checked, onCheck, onOpen, emptyText, resetKey }) {
+  const PAGE = getPrefs().rowsPerPage;
   const [page, setPage] = useState(0);
   useEffect(() => setPage(0), [resetKey]);
   const pages = Math.max(1, Math.ceil(alerts.length / PAGE));

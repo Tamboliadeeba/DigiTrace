@@ -62,7 +62,7 @@ const TransactionDetails = forwardRef(function TransactionDetails({ edge, datase
             <dt>Receiver</dt><dd>{edge.target}</dd>
             <dt>Amount</dt><dd>{money(edge.amount)}</dd>
             <dt>Date</dt><dd>{date(edge.timestamp)}</dd>
-            <dt>Time (IST)</dt><dd>{time(edge.timestamp)}</dd>
+            <dt>Time</dt><dd>{time(edge.timestamp)}</dd>
             <dt>Timestamp</dt><dd>{edge.timestamp}</dd>
           </dl>
           <Account datasetId={datasetId} accountId={edge.source} role="Sender" />
