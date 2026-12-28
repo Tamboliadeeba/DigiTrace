@@ -1,15 +1,41 @@
-# DigiTrace: landing page and User Login (React + Vite)
+# DigiTrace User Dashboard
 
-Needs Node.js 18 or newer.
+## Run
+1. Install Node.js 18 or newer.
+2. `npm install`
+3. `npm run dev`, then open http://localhost:5173
 
-    npm install
-    npm run dev
+Your backend must be running at `http://localhost:5000/api`
+(change `API_BASE` in `src/services/apiConfig.js` if needed).
 
-- Landing page: http://localhost:5173/
-- User Login: http://localhost:5173/user
+## Allow the frontend in your Express backend (CORS)
+```js
+const cors = require('cors');            // npm install cors
+app.use(cors({ origin: 'http://localhost:5173' }));
+```
 
-Login calls POST /api/auth/login on http://localhost:5000 (change with VITE_API_URL in .env).
-The backend must allow CORS from http://localhost:5173.
+## Copy into an existing React project
+Copy the `src` folder. If you already have a login page and session code,
+replace `Login` in `src/pages/OtherPages.jsx` and `src/services/authService.js`.
+The session is read from `localStorage` key `digitrace_session`
+as `{ token, role, name }`.
 
-Not included: backend, user dashboard, registration page. Routes are in src/routes.js.
-Wrap protected pages in RequireUser and make protected calls with authRequest.
+## Files
+| Path | What it holds |
+|---|---|
+| src/App.jsx | Routes, login and role protection |
+| src/components/Layout.jsx | Sidebar, header, footer |
+| src/components/HeroArt.jsx | Banner illustration |
+| src/components/ui.jsx | Icons, cards, rows, badges, loading and error states |
+| src/context/NotificationContext.jsx | 10 second polling and mark as read |
+| src/pages/UserDashboard.jsx | Dashboard cards |
+| src/pages/ComplaintPages.jsx | Submit, list, details, evidence upload |
+| src/pages/OtherPages.jsx | Login, notifications, help, profile, settings |
+| src/services/ | API calls |
+
+## Gaps in the API contract (nothing was invented)
+- No profile, settings, help or logout endpoints. Logout clears the local session.
+- Complaint list has no date or sort order. "Recent" shows the first 3 returned.
+- Notifications have no timestamps, so none are shown.
+- No account verification field, so the UI says "Secure Session" only.
+- Required fields and date format for new complaints are assumed: all five required, `YYYY-MM-DD`.
