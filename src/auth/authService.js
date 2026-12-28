@@ -9,7 +9,7 @@ export async function loginUser(email, password, remember) {
   logout();
   // Remember Me keeps the session after the browser closes; otherwise it ends with the tab.
   const store = remember ? localStorage : sessionStorage;
-  store.setItem(KEY, JSON.stringify({ token: data.token, role: data.role, name: data.name }));
+  store.setItem(KEY, JSON.stringify({ token: data.token, role: data.role, name: data.name, email }));
   return data;
 }
 

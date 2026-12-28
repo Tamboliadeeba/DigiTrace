@@ -6,6 +6,6 @@ export const ROUTES = {
   userDashboard: '/user/complaints', // change to '/user/dashboard' once it exists
   complaints: '/user/complaints',
   dashboard: null, submit: null, evidence: null, notifications: null,
-  help: '/user/help', profile: null, settings: null,
+  help: '/user/help', profile: '/user/profile', settings: null,
   register: null,                   // set to '/register' once that page exists
 };

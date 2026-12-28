@@ -12,7 +12,7 @@ const NAV = [['Dashboard', 'home', 'dashboard'], ['Submit Complaint', 'plus', 's
 const ACCOUNT = [['User Profile', 'user', 'profile'], ['Settings', 'gear', 'settings']];
 
 // onComplaint: open a complaint in place. onSearch: Enter in the header search.
-export default function PortalLayout({ active, title, query, setQuery, onSearch, onComplaint, children }) {
+export default function PortalLayout({ active, title, query, setQuery, onSearch, onComplaint, crumb = title, placeholder = 'Search cases, accounts or transactions...', children }) {
   const [notes, setNotes] = useState([]);
   const [noteError, setNoteError] = useState('');
   const [panel, setPanel] = useState(false);
@@ -73,7 +73,7 @@ export default function PortalLayout({ active, title, query, setQuery, onSearch,
         <header>
           <button aria-label="Toggle sidebar" aria-expanded={side} onClick={() => setSide(!side)}><Icon name="menu" /></button>
           <strong>{title}</strong>
-          <input type="search" aria-label="Search" placeholder="Search cases, accounts or transactions..." value={query}
+          <input type="search" aria-label="Search" placeholder={placeholder} value={query}
             onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && onSearch?.()} />
           <button className="bell" aria-label={`Notifications, ${unread} unread`} onClick={() => setPanel(!panel)}><Icon name="bell" />{unread > 0 && <em>{unread}</em>}</button>
           <span>{online ? '● Online' : '○ Offline'}</span>
@@ -87,7 +87,7 @@ export default function PortalLayout({ active, title, query, setQuery, onSearch,
           </div>}
         </header>
         <main>
-          <p className="crumbs"><Icon name="home" /><button onClick={() => go('dashboard')}>Dashboard</button> › {title}</p>
+          <p className="crumbs"><Icon name="home" /><button onClick={() => go('dashboard')}>Dashboard</button> › {crumb}</p>
           {toast && <p className="box" role="status">{toast}</p>}
           {children({ go, openNotes })}
         </main>

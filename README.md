@@ -24,3 +24,6 @@ transactionId to GET /api/complaints would remove those extra calls.
 ## Help & Support: http://localhost:5173/user/help
 Set VITE_SUPPORT_EMAIL in .env to show a support email.
 Backend needed: API contract v1 has no support-request endpoint, so the form sends nothing.
+
+## User Profile: http://localhost:5173/user/profile
+API contract v1 has no profile, password, 2FA or login-activity endpoints. Those fields show "Not available" and nothing is saved.
