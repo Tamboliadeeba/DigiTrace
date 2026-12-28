@@ -32,7 +32,7 @@ export async function authRequest(path, options = {}) {
   try {
     return await request(path, { ...options, token: getSession()?.token });
   } catch (err) {
-    if (err.status === 401) { logout(); window.location.assign(wasInvestigator ? '/investigator/network' : '/user'); }
+    if (err.status === 401) { logout(); if (wasInvestigator) window.location.reload(); else window.location.assign('/user'); }
     throw err;
   }
 }

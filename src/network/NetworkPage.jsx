@@ -7,21 +7,14 @@ import * as api from './service.js';
 import Graph, { layout } from './Graph.jsx';
 import Panel from './Panel.jsx';
 import SignIn from './SignIn.jsx';
+import DatasetBar from '../investigator/DatasetBar.jsx';
+import { NAV, ACCOUNT } from '../investigator/nav.js';
 import './network.css';
 
-const NAV = [['Dashboard', 'home', 'invDashboard'], ['Investigation Cases', 'report', 'cases'], ['Transaction Analysis', 'docSearch', 'analysis'],
-  ['Mule Account Detection', 'user', 'mules'], ['Network Visualization', 'network', 'network'], ['Risk Assessment', 'shield', 'risk'],
-  ['Investigation Reports', 'report', 'reports'], ['Alerts & Notifications', 'bell', 'alerts']];
-const ACCOUNT = [['Investigator Profile', 'user', 'invProfile'], ['Settings', 'gear', 'settings']];
-const KEY = 'digitrace.dataset';
-
 function Network() {
-  const [input, setInput] = useState(() => sessionStorage.getItem(KEY) ?? '');
-  const [dataset, setDataset] = useState(input);
-  const [run, setRun] = useState(0);
+  const [dataset, setDataset] = useState(null);
   const [graph, setGraph] = useState(null);
   const [status, setStatus] = useState('');
-  const [busy, setBusy] = useState(false);
   const [account, setAccount] = useState('');
   const [edge, setEdge] = useState(null);
   const [detail, setDetail] = useState(null);
@@ -33,28 +26,13 @@ function Network() {
   const [labels, setLabels] = useState('ids');
   const cy = useRef(null);
 
-  // Wait for analysis to finish, then load the graph.
   useEffect(() => {
+    setGraph(null); setAccount(''); setEdge(null); setStatus('');
     if (!dataset) return;
-    let timer, stopped = false;
-    setGraph(null); setAccount(''); setEdge(null); setStatus('Loading…');
-    async function poll() {
-      try {
-        const d = await api.getStatus(dataset);
-        if (stopped) return;
-        if (d.status === 'FAILED') return setStatus('Analysis failed for this dataset.');
-        if (d.status !== 'COMPLETED') {
-          setStatus(`Dataset status: ${d.status}`);
-          timer = setTimeout(poll, 3000);
-          return;
-        }
-        const g = await api.getGraph(dataset);
-        if (!stopped) { setGraph(g); setStatus(''); }
-      } catch (e) { if (!stopped) setStatus(e.message); }
-    }
-    poll();
-    return () => { stopped = true; clearTimeout(timer); };
-  }, [dataset, run]);
+    let stale = false;
+    api.getGraph(dataset).then((g) => !stale && setGraph(g), (e) => !stale && setStatus(e.message));
+    return () => { stale = true; };
+  }, [dataset]);
 
   useEffect(() => {
     setDetail(null); setError('');
@@ -63,25 +41,6 @@ function Network() {
     api.getAccount(dataset, account).then((d) => !stale && setDetail(d), (e) => !stale && setError(e.message));
     return () => { stale = true; };
   }, [account]);
-
-  const open = (id) => { sessionStorage.setItem(KEY, id); setInput(id); setDataset(id); setRun((n) => n + 1); };
-  async function upload(e) {
-    const file = e.target.files[0];
-    e.target.value = '';
-    if (!file) return;
-    if (!file.name.toLowerCase().endsWith('.csv')) return setStatus('Choose a CSV file.');
-    const header = (await file.slice(0, 2000).text()).split('\n')[0].replace(/["\r\ufeff]/g, '').split(',').map((s) => s.trim());
-    const missing = ['transaction_id', 'from_account', 'to_account', 'amount', 'timestamp'].filter((c) => !header.includes(c));
-    if (missing.length) return setStatus(`Missing columns: ${missing.join(', ')}`);
-    setBusy(true); setStatus('Uploading…');
-    try {
-      const { datasetId, rows } = await api.uploadDataset(file);
-      setStatus(`Uploaded ${rows} rows. Starting analysis…`);
-      try { await api.analyze(datasetId); } catch (err) { if (err.status !== 409) throw err; }
-      open(datasetId);
-    } catch (err) { setStatus(err.message); }
-    setBusy(false);
-  }
 
   const select = (id) => { setAccount(id); setEdge(null); };
   function search(text) {
@@ -108,11 +67,7 @@ function Network() {
           <div><h1>Network <b>Visualization</b></h1><p>Explore connected financial accounts and visualize suspicious transaction relationships.</p></div>
           <span className="crest"><Icon name="shield" /></span>
         </section>
-        <form className="box filters" onSubmit={(e) => { e.preventDefault(); if (input.trim()) open(input.trim()); }}>
-          <input aria-label="Dataset ID" placeholder="Dataset ID" value={input} onChange={(e) => setInput(e.target.value)} />
-          <button className="btn solid">Load</button>
-          <label className="btn">Upload CSV<input type="file" accept=".csv" hidden disabled={busy} onChange={upload} /></label>
-        </form>
+        <DatasetBar onReady={setDataset} />
         <form className="box filters" onSubmit={(e) => { e.preventDefault(); search(find); }}>
           <button type="button" className="btn" aria-label="Zoom in" onClick={() => zoom(1.25)}>＋</button>
           <button type="button" className="btn" aria-label="Zoom out" onClick={() => zoom(0.8)}>−</button>
