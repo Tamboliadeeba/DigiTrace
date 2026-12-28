@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Menu, Search, Bell, User } from './Icons.jsx';
 import { getName, clearSession, LOGIN_PATH } from '../auth/auth.js';
 
-export default function Topbar({ onMenu, notifications }) {
+export default function Topbar({ title = 'Submit a Complaint', onMenu, notifications }) {
   const navigate = useNavigate();
   const [open, setOpen] = useState(''); // '', 'bell' or 'profile'
   const [online, setOnline] = useState(navigator.onLine);
@@ -24,7 +24,7 @@ export default function Topbar({ onMenu, notifications }) {
   return (
     <header className="topbar">
       <button type="button" className="icon-btn" onClick={onMenu} aria-label="Toggle sidebar"><Menu size={28} /></button>
-      <h2>Submit a Complaint</h2>
+      <h2>{title}</h2>
       {/* The API contract has no search endpoint yet */}
       <label className="search" title="Search is not available yet">
         <Search size={18} />
@@ -50,6 +50,8 @@ export default function Topbar({ onMenu, notifications }) {
       </div>
 
       <span className="status"><i className={online ? '' : 'off'} />{online ? 'Online' : 'Offline'}</span>
+
+      {getName() && <span className="who">{getName()}</span>}
 
       <div className="drop">
         <button type="button" className="icon-btn avatar" onClick={() => toggle('profile')} aria-label="Profile menu">

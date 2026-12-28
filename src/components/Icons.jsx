@@ -27,3 +27,10 @@ export const Calendar = (p) => <Svg {...p}><rect x="3" y="5" width="18" height="
 export const Bank = (p) => <Svg {...p}><path d="M3 9l9-6 9 6zM5 11v7M10 11v7M14 11v7M19 11v7M3 21h18" /></Svg>;
 export const Save = (p) => <Svg {...p}><path d="M4 4h13l3 3v13H4zM8 4v5h7V4M8 20v-6h8v6" /></Svg>;
 export const Send = (p) => <Svg {...p}><path d="M21 3L3 10l7 3 3 8zM10 13l11-10" /></Svg>;
+export const Clock = (p) => <Svg {...p}><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.500 2" /></Svg>;
+export const Check = (p) => <Svg {...p}><circle cx="12" cy="12" r="9" /><path d="M8 12.500l3 3 5-6" /></Svg>;
+export const Cross = (p) => <Svg {...p}><circle cx="12" cy="12" r="9" /><path d="M9 9l6 6M15 9l-6 6" /></Svg>;
+export const Warning = (p) => <Svg {...p}><path d="M12 3l10 18H2zM12 10v5M12 18v.500" /></Svg>;
+export const Image = (p) => <Svg {...p}><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="8.500" cy="10" r="1.500" /><path d="M4 18l6-6 4 4 3-3 4 4" /></Svg>;
+export const Folder = (p) => <Svg {...p}><path d="M3 6h6l2 3h10v10H3z" /></Svg>;
+export const Layers = (p) => <Svg {...p}><path d="M12 3l9 5-9 5-9-5zM3 12.500l9 5 9-5M3 16.500l9 5 9-5" /></Svg>;

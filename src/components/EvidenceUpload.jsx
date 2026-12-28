@@ -33,7 +33,7 @@ export default function EvidenceUpload({ items, setItems, locked }) {
           <p>or <button type="button" className="browse" disabled={locked} onClick={() => input.current.click()}>Browse Files</button></p>
         </div>
         <small>Supported formats: PDF, PNG, JPG (max 5 MB each)</small>
-        <input ref={input} type="file" hidden multiple accept=".pdf,.png,.jpg,.jpeg"
+        <input ref={input} type="file" hidden multiple accept=".pdf,.png,.jpg"
           onChange={(e) => { add(e.target.files); e.target.value = ''; }} />
       </div>
       {errors.map((m) => <p className="err" key={m}>{m}</p>)}

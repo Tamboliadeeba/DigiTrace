@@ -1,22 +1,49 @@
-# DigiTrace: landing page and User Login (React + Vite)
+# DigiTrace Frontend: Investigator Login + Submit Complaint + Upload Evidence
 
-Needs Node.js 18 or newer.
-
+## Run
     npm install
     npm run dev
+Page: http://localhost:5173/user/submit-complaint (user login ke baad)
 
-- Landing page: http://localhost:5173/
-- User Login: http://localhost:5173/user
+## Pichhle zip ke upar copy kar rahe ho?
+Replace: `src/auth/*`, `src/services/api.js`, `src/pages/InvestigatorLogin.jsx`,
+`src/components/Icons.jsx`, `src/App.jsx` (apne routes wapas jod dena).
+Baaki files nayi hain.
 
-Login calls POST /api/auth/login on http://localhost:5000 (change with VITE_API_URL in .env).
-The backend must allow CORS from http://localhost:5173.
+## User Login se jodna
+Is zip mein User Login page nahi hai. Aapke login page ko success pe ye karna hai:
 
-Not included: backend, user dashboard, registration page. Routes are in src/routes.js.
-Wrap protected pages in RequireUser and make protected calls with authRequest.
+    import { saveSession } from './auth/auth.js';
+    saveSession(data.token, data.name);
+    navigate('/user/submit-complaint');
 
-## My Complaints: http://localhost:5173/user/complaints (log in first)
+## Login page ke bina test karna
+Backend se token lo (POST /api/auth/login), phir browser console mein:
 
-Missing from API contract v1, so not shown or filtered: fraud category and submission date.
-The table shows the complaint title and incident date instead.
-listComplaints calls the detail endpoint once per complaint; adding incidentDate and
-transactionId to GET /api/complaints would remove those extra calls.
+    sessionStorage.setItem('dt_token', '<token>')
+
+## Backend ko chahiye
+- POST /api/complaints, GET /api/complaints/:id
+- POST /api/complaints/:id/evidence (multipart, field name `file`)
+- GET /api/notifications, PATCH /api/notifications/:id
+- CORS: origin http://localhost:5173, header Authorization, method PATCH
+- Server par bhi validation, file type/size check aur ownership check zaroor karo
+
+## Abhi save NAHI hota (contract mein nahi hai)
+Transaction Date, Payment Method, Bank/Provider, Recipient UPI/Account, Fraud Category,
+Save as Draft, Search. Inhe chalane ke liye pehle API contract update karo.
+
+## Upload Evidence
+Route: /user/evidence (sidebar ka "Upload Evidence")
+
+Pichhle zip ke upar copy: nayi files `pages/UploadEvidence.jsx` + `.css`,
+`components/ComplaintSelector.jsx`, `Dropzone.jsx`, `EvidenceTable.jsx`.
+Replace: `App.jsx` (apne routes wapas jodo), `components/Topbar.jsx`, `Breadcrumb.jsx`,
+`Icons.jsx`, `EvidenceUpload.jsx`, `services/evidenceService.js`.
+
+Backend: GET /api/complaints aur GET /api/complaints/:id bhi chahiye.
+Ownership check server par zaroori hai, warna page ka "accessible only to authorized
+personnel" wala text sach nahi hoga.
+
+Contract extension ke bina nahi hoga: file size, upload date, delete, download/preview,
+evidence description save karna.

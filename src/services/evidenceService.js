@@ -1,7 +1,7 @@
 import { upload } from './api.js';
 
 export const MAX_SIZE = 5 * 1024 * 1024;
-const TYPES = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg' };
+const TYPES = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg' };
 
 export function fileError(file) {
   const ext = file.name.split('.').pop().toLowerCase();
