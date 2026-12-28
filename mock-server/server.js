@@ -31,6 +31,11 @@ function samplePdf(text) {
 }
 const notes = [{ id: 'NTF001', message: 'CMP001 is under review', read: false }, { id: 'NTF002', message: 'New complaint received', read: false }];
 let next = 2;
+// PROPOSED profile extension (not in Draft v1). Used only with ?proposed=1.
+const me = { investigatorId: 'DEMO-INV', fullName: 'Demo Investigator', email: 'demo@example.com', mobile: '+91 90000 00000',
+  department: 'Sample Unit', designation: 'Sample Investigator', employeeId: 'EMP-DEMO', officeLocation: 'Sample City',
+  joinedAt: '2026-12-01', verified: true, twoFactorEnabled: false, lastLoginAt: '2026-12-26T10:24:00+05:30',
+  stats: { assignedCases: 4, completedCases: 3, activeInvestigations: 1 } };
 
 const send = (res, code, body, type = 'application/json') => {
   res.writeHead(code, { 'Content-Type': type, 'Access-Control-Allow-Origin': '*',
@@ -58,6 +63,19 @@ http.createServer((req, res) => {
       const n = notes.find((x) => x.id === p[1]);
       if (!n) return send(res, 404, { error: 'Not found' });
       n.read = true; return send(res, 200, { id: n.id, read: true });
+    }
+    if (route === 'GET dashboard') return send(res, 200, { openCases: 3, newComplaints: 5, highRiskAccounts: 7 });
+    if (p[0] === 'investigator' && p[1] === 'me') {
+      if (p[2] === 'password') {
+        return JSON.parse(body).currentPassword === 'Demo@1234' ? send(res, 200, { changed: true })
+          : send(res, 400, { error: 'Current password is incorrect' });
+      }
+      if (p[2] === 'login-activity') return send(res, 200, { activity: [{ at: me.lastLoginAt, device: 'Sample browser', success: true }] });
+      if (req.method === 'PATCH') {
+        const changes = JSON.parse(body);
+        ['fullName', 'mobile', 'officeLocation'].forEach((k) => { if (k in changes) me[k] = changes[k]; });
+      }
+      return send(res, 200, me);
     }
     if (route === 'GET investigator') return send(res, 200, { complaints: [{ complaintId: 'CMP001', userName: 'Asha', amount: 50000, status: 'UNDER_REVIEW' }] });
     if (route === 'GET cases') {

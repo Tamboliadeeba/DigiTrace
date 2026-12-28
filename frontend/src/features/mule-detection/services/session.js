@@ -6,7 +6,7 @@ const read = (key) => {
 
 export const getToken = () => read(TOKEN_KEY);
 
-function decodeJwt(token) {
+export function decodeJwt(token) {
   try {
     const part = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
     return JSON.parse(atob(part.padEnd(Math.ceil(part.length / 4) * 4, '=')));
