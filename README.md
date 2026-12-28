@@ -1,55 +1,55 @@
-# DigiTrace User and Investigator Dashboards
+# DigiTrace: Mule Account Detection page
 
-## Investigator Dashboard
-Choose "Investigator login" on the sign-in page. It sends `investigatorId` and expects
-`role: "investigator"` back (the contract does not spell out that value).
-Cards, charts, activity and networks use **sample data** from `src/investigator/sampleData.js`,
-because the contract has no endpoints for them. Live from the API: open cases, new complaints,
-high-risk accounts and notifications. Other sidebar pages are placeholders.
+## See it first (no install, needs only Node)
+    node mock-server/server.js
+Open http://localhost:5000, upload `mock-server/sample-transactions.csv`, then click **Run Detection Analysis**.
+This uses SAMPLE data. Stop this server before starting your real backend (same port).
 
-## Run
-1. Install Node.js 18 or newer.
-2. `npm install`
-3. `npm run dev`, then open http://localhost:5173
+## Add it to your project
+1. Copy `frontend/src/features/mule-detection/` into your React app's `src/features/`.
+2. Edit `config.js`: your route paths, and the storage key where login saves the JWT.
+3. Add the route (react-router), inside your investigator-only route guard:
 
-Your backend must be running at `http://localhost:5000/api`
-(change `API_BASE` in `src/services/apiConfig.js` if needed).
+       import MuleAccountDetectionRoute from './features/mule-detection/MuleAccountDetectionRoute';
+       <Route path="/investigator/mule-detection" element={<MuleAccountDetectionRoute />} />
 
-## Allow the frontend in your Express backend (CORS)
-```js
-const cors = require('cors');            // npm install cors
-app.use(cors({ origin: 'http://localhost:5173' }));
-```
+4. If your dashboard already has a sidebar and header (likely), use them and switch ours off:
 
-## Copy into an existing React project
-Copy the `src` folder. If you already have a login page and session code,
-replace `Login` in `src/pages/OtherPages.jsx` and `src/services/authService.js`.
-The session is read from `localStorage` key `digitrace_session`
-as `{ token, role, name }`.
+       <MuleAccountDetectionRoute showSidebar={false} showHeader={false} />
 
-## Files
-| Path | What it holds |
+   With `showHeader={false}` the page's search box is not shown.
+   Then delete `components/shell/` and its import if you want no second sidebar in the code.
+5. Your backend must allow CORS from the frontend's address (or use a dev proxy).
+
+The `.png` import works in Vite and Create React App. No new packages besides React (and react-router for the route file).
+
+## Check against your backend
+- **Investigator ID:** the login response does not include it. It is read from the JWT payload
+  (`investigatorId`, `userId` or `sub`) or a stored `investigatorId` value.
+- **Status before analysis:** the contract lists PROCESSING, COMPLETED, FAILED only. Results load on COMPLETED.
+- **Network page:** receives `?datasetId=...&accountId=...`. It must read these to highlight the account.
+- **Token storage:** the token is read from localStorage or sessionStorage, not from cookies.
+
+## What the current API cannot provide
+| Item | What the page shows |
 |---|---|
-| src/App.jsx | Routes, login and role protection |
-| src/components/Layout.jsx | Sidebar, header, footer |
-| src/components/HeroArt.jsx | Banner illustration |
-| src/components/ui.jsx | Icons, cards, rows, badges, loading and error states |
-| src/context/NotificationContext.jsx | 10 second polling and mark as read |
-| src/pages/UserDashboard.jsx | Dashboard cards |
-| src/pages/ComplaintPages.jsx | Submit, list, details, evidence upload |
-| src/pages/OtherPages.jsx | Login, help, profile, settings |
-| src/pages/NotificationsPage.jsx | Notifications page |
-| src/components/NotificationParts.jsx | Banner, counts, filters, rows |
-| src/components/HeaderSearch.jsx | Header search over your own complaints |
-| src/notifications.css | Notifications page styles |
-| src/services/ | API calls |
+| Mule classification | "High-Risk Accounts Requiring Review" (same number as High-Risk Accounts) |
+| Accounts under review, investigation status | "Not available" |
+| Detection date | "Not available" |
+| Growth percentages | Omitted. Card graph lines are decoration only |
+| Per-stage progress | Overall dataset status only |
+| Behaviour indicators | Marked "Supported" when the wording of a backend reason matches (keyword match) |
+| Dataset list | Last dataset ID is remembered in the browser; you can also type an ID |
+| Search of cases | Search covers account and transaction IDs of the loaded dataset |
 
-## Gaps in the API contract (nothing was invented)
-- No profile, settings, help or logout endpoints. Logout clears the local session.
-- Complaint list has no date or sort order. "Recent" shows the first 3 returned.
-- Notifications have no timestamps, titles, categories or complaint IDs, so none are shown
-  and a notification cannot open a complaint.
-- No mark-all endpoint. "Mark All as Read" sends one PATCH per unread notification.
-- No search endpoint. Header search matches complaint ID and title only.
-- No account verification field, so the UI says "Secure Session" only.
-- Required fields and date format for new complaints are assumed: all five required, `YYYY-MM-DD`.
+Duplicate-case protection is per browser. Real protection needs a backend check.
+
+## Proposed API extensions (not implemented)
+- `GET /api/datasets` : list datasets
+- Add `detectedAt`, `reviewStatus`, `muleClassification` and `indicators[]` to account responses
+- `GET /api/cases?datasetId=` : find existing cases
+
+## Differences from the screenshot
+Your seven-colour rule replaces the green and red (online dot, badges, growth figures).
+The breadcrumb says Home, as written in your brief. A dataset bar was added for upload and status.
+The logo is cropped from the screenshot; replace it with your original logo file.
