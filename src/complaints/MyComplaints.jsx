@@ -1,34 +1,24 @@
 import { useCallback, useEffect, useState } from 'react';
 import Icon from '../icons.jsx';
-import Logo from '../Logo.jsx';
-import { Fingerprint } from '../Art.jsx';
-import { getSession, logout } from '../auth/authService.js';
-import { ROUTES } from '../routes.js';
-import { listComplaints, getStats, getNotifications, markRead, getDetail } from './service.js';
+import PortalLayout from './PortalLayout.jsx';
+import { listComplaints, getStats, getDetail } from './service.js';
 import { applyFilters } from './filters.js';
 import { STATUS, money, day, Badge, Progress, Details } from './parts.jsx';
-import './complaints.css';
 
-const NAV = [['Dashboard', 'home', 'dashboard'], ['Submit Complaint', 'plus', 'submit'], ['My Complaints', 'report', 'complaints'],
-  ['Upload Evidence', 'upload', 'evidence'], ['Notifications', 'bell', 'notifications'], ['Help & Support', 'help', 'help']];
-const ACCOUNT = [['User Profile', 'user', 'profile'], ['Settings', 'gear', 'settings']];
 const EMPTY = { id: '', status: '', from: '', to: '' };
 
 export default function MyComplaints() {
   const [rows, setRows] = useState(null);
   const [error, setError] = useState('');
   const [stats, setStats] = useState(null);
-  const [notes, setNotes] = useState([]);
   const [draft, setDraft] = useState(EMPTY);
   const [filters, setFilters] = useState(EMPTY);
-  const [query, setQuery] = useState('');
+  const params = new URLSearchParams(window.location.search);
+  const [query, setQuery] = useState(params.get('q') ?? '');
+  const [toast, setToast] = useState('');
   const [selectedId, setSelected] = useState(null);
   const [detail, setDetail] = useState(null);
   const [panel, setPanel] = useState(false);
-  const [side, setSide] = useState(window.innerWidth > 900);
-  const [toast, setToast] = useState('');
-  const [online, setOnline] = useState(navigator.onLine);
-
   const load = useCallback(() => {
     setError(''); setRows(null);
     listComplaints().then(setRows, (e) => setError(e.message));
@@ -37,33 +27,16 @@ export default function MyComplaints() {
 
   useEffect(() => {
     load();
-    const poll = () => getNotifications().then((d) => setNotes(d.notifications), () => {});
-    const net = () => setOnline(navigator.onLine);
-    poll();
-    const timer = setInterval(poll, 10000);
-    window.addEventListener('online', net); window.addEventListener('offline', net);
-    return () => { clearInterval(timer); window.removeEventListener('online', net); window.removeEventListener('offline', net); };
+    if (params.get('complaint')) view(params.get('complaint'));
   }, [load]);
 
-  const unread = notes.filter((n) => !n.read).length;
   const shown = applyFilters(rows ?? [], filters, query);
   const selected = rows?.find((r) => r.complaintId === selectedId) ?? shown[0];
   const count = (s) => rows?.filter((r) => r.status === s).length;
 
-  const go = (key) => ROUTES[key] ? window.location.assign(ROUTES[key]) : setToast('That page is not available yet.');
   async function view(id) {
     setSelected(id); setToast('');
     try { setDetail(await getDetail(id)); } catch (e) { setToast(e.message); }
-  }
-  async function openNote(n) {
-    setPanel(false);
-    const match = rows?.find((r) => n.message.split(/\W+/).includes(r.complaintId));
-    if (match) view(match.complaintId);
-    if (n.read) return;
-    try {
-      await markRead(n.id);
-      setNotes((all) => all.map((x) => (x.id === n.id ? { ...x, read: true } : x)));
-    } catch (e) { setToast(e.message); }
   }
   function uploaded(id, file) {
     const add = (r) => (r.complaintId === id ? { ...r, evidence: [...(r.evidence ?? []), file] } : r);
@@ -71,40 +44,10 @@ export default function MyComplaints() {
     setRows((all) => all.map(add));
   }
   const set = (key) => (e) => setDraft({ ...draft, [key]: e.target.value });
-  const item = ([label, icon, key]) => (
-    <button key={key} className={key === 'complaints' ? 'active' : ''} onClick={() => go(key)}>
-      <Icon name={icon} />{label}{key === 'notifications' && unread > 0 && <em>{unread}</em>}
-    </button>
-  );
-
   return (
-    <div className={`portal ${side ? 'open' : ''}`}>
-      <aside>
-        <div className="logo"><Logo /></div>
-        <small>USER PORTAL</small>
-        <nav aria-label="Portal">{NAV.map(item)}</nav>
-        <hr />
-        {ACCOUNT.map(item)}
-        <button onClick={() => { logout(); window.location.assign(ROUTES.user); }}><Icon name="logout" />Logout</button>
-        <Fingerprint className="print" />
-      </aside>
-      <div className="content">
-        <header>
-          <button aria-label="Toggle sidebar" aria-expanded={side} onClick={() => setSide(!side)}><Icon name="menu" /></button>
-          <strong>My Complaints</strong>
-          <input type="search" aria-label="Search" placeholder="Search cases, accounts or transactions..." value={query} onChange={(e) => setQuery(e.target.value)} />
-          <button className="bell" aria-label={`Notifications, ${unread} unread`} onClick={() => setPanel(!panel)}><Icon name="bell" />{unread > 0 && <em>{unread}</em>}</button>
-          <span>{online ? '● Online' : '○ Offline'}</span>
-          <details><summary><Icon name="user" />{getSession()?.name} ▾</summary>
-            <button className="btn" onClick={() => go('profile')}>User Profile</button></details>
-          {panel && <div className="box notes">
-            {notes.length === 0 ? <p>No notifications.</p> : notes.map((n) => (
-              <button key={n.id} className={n.read ? '' : 'unread'} onClick={() => openNote(n)}>{n.message}</button>
-            ))}
-          </div>}
-        </header>
-        <main>
-          <p className="crumbs"><Icon name="home" /><button onClick={() => go('dashboard')}>Dashboard</button> › My Complaints</p>
+    <>
+    <PortalLayout active="complaints" title="My Complaints" query={query} setQuery={setQuery} onComplaint={view}>
+      {({ go }) => <>
           <section className="box hero">
             <Icon name="report" />
             <div><h1>My <b>Complaints</b></h1><p>View, manage and track the status of all your submitted complaints.</p></div>
@@ -154,9 +97,9 @@ export default function MyComplaints() {
               <button className="btn" onClick={() => view(selected.complaintId)}>View Full Details →</button>
             </div>
           </section>}
-        </main>
-      </div>
+      </>}
+    </PortalLayout>
       {detail && <Details key={detail.complaintId} item={detail} onClose={() => setDetail(null)} onUploaded={uploaded} />}
-    </div>
+    </>
   );
 }
