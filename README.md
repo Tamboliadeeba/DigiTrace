@@ -1,41 +1,34 @@
-# DigiTrace User Dashboard
+# DigiTrace Frontend: Investigator Login + Submit Complaint
 
 ## Run
-1. Install Node.js 18 or newer.
-2. `npm install`
-3. `npm run dev`, then open http://localhost:5173
+    npm install
+    npm run dev
+Page: http://localhost:5173/user/submit-complaint (user login ke baad)
 
-Your backend must be running at `http://localhost:5000/api`
-(change `API_BASE` in `src/services/apiConfig.js` if needed).
+## Pichhle zip ke upar copy kar rahe ho?
+Replace: `src/auth/*`, `src/services/api.js`, `src/pages/InvestigatorLogin.jsx`,
+`src/components/Icons.jsx`, `src/App.jsx` (apne routes wapas jod dena).
+Baaki files nayi hain.
 
-## Allow the frontend in your Express backend (CORS)
-```js
-const cors = require('cors');            // npm install cors
-app.use(cors({ origin: 'http://localhost:5173' }));
-```
+## User Login se jodna
+Is zip mein User Login page nahi hai. Aapke login page ko success pe ye karna hai:
 
-## Copy into an existing React project
-Copy the `src` folder. If you already have a login page and session code,
-replace `Login` in `src/pages/OtherPages.jsx` and `src/services/authService.js`.
-The session is read from `localStorage` key `digitrace_session`
-as `{ token, role, name }`.
+    import { saveSession } from './auth/auth.js';
+    saveSession(data.token, data.name);
+    navigate('/user/submit-complaint');
 
-## Files
-| Path | What it holds |
-|---|---|
-| src/App.jsx | Routes, login and role protection |
-| src/components/Layout.jsx | Sidebar, header, footer |
-| src/components/HeroArt.jsx | Banner illustration |
-| src/components/ui.jsx | Icons, cards, rows, badges, loading and error states |
-| src/context/NotificationContext.jsx | 10 second polling and mark as read |
-| src/pages/UserDashboard.jsx | Dashboard cards |
-| src/pages/ComplaintPages.jsx | Submit, list, details, evidence upload |
-| src/pages/OtherPages.jsx | Login, notifications, help, profile, settings |
-| src/services/ | API calls |
+## Login page ke bina test karna
+Backend se token lo (POST /api/auth/login), phir browser console mein:
 
-## Gaps in the API contract (nothing was invented)
-- No profile, settings, help or logout endpoints. Logout clears the local session.
-- Complaint list has no date or sort order. "Recent" shows the first 3 returned.
-- Notifications have no timestamps, so none are shown.
-- No account verification field, so the UI says "Secure Session" only.
-- Required fields and date format for new complaints are assumed: all five required, `YYYY-MM-DD`.
+    sessionStorage.setItem('dt_token', '<token>')
+
+## Backend ko chahiye
+- POST /api/complaints, GET /api/complaints/:id
+- POST /api/complaints/:id/evidence (multipart, field name `file`)
+- GET /api/notifications, PATCH /api/notifications/:id
+- CORS: origin http://localhost:5173, header Authorization, method PATCH
+- Server par bhi validation, file type/size check aur ownership check zaroor karo
+
+## Abhi save NAHI hota (contract mein nahi hai)
+Transaction Date, Payment Method, Bank/Provider, Recipient UPI/Account, Fraud Category,
+Save as Draft, Search. Inhe chalane ke liye pehle API contract update karo.

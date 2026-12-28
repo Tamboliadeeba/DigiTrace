@@ -25,7 +25,7 @@ export default function InvestigatorLogin() {
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(false);
 
-  if (getToken()) return <Navigate to="/investigator/dashboard" replace />;
+  if (getToken('investigator')) return <Navigate to="/investigator/dashboard" replace />;
 
   async function handleSubmit(e) {
     e.preventDefault();

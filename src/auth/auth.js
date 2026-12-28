@@ -1,9 +1,11 @@
-// Token lives in sessionStorage: it is cleared when the tab is closed.
+// Shared session for users and investigators.
+// Agar aapka User Login token kisi aur key mein save karta hai, to sirf is file ko badlo.
 const TOKEN = 'dt_token';
 const NAME = 'dt_name';
 
-// Reads the JWT payload only to check role/expiry in the UI.
-// The backend must still verify the signature and role on every request.
+export const LOGIN_PATH = { user: '/user/login', investigator: '/investigator/login' };
+
+// UI check only. Backend must verify signature, role and ownership.
 function payload(token) {
   try {
     const part = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
@@ -23,16 +25,16 @@ export function clearSession() {
   sessionStorage.removeItem(NAME);
 }
 
-export const getName = () => sessionStorage.getItem(NAME) || 'Investigator';
+export const getName = () => sessionStorage.getItem(NAME) || '';
 
-export function getToken() {
+export function getToken(role) {
   const token = sessionStorage.getItem(TOKEN);
   if (!token) return null;
   const data = payload(token);
-  const expired = data?.exp && data.exp * 1000 <= Date.now();
-  if (!data || expired || (data.role && data.role !== 'investigator')) {
+  if (!data || (data.exp && data.exp * 1000 <= Date.now())) {
     clearSession();
     return null;
   }
+  if (role && data.role && data.role !== role) return null;
   return token;
 }
