@@ -6,11 +6,12 @@ export class ApiError extends Error {
 
 export async function request(path, { method = 'GET', body, token } = {}) {
   const headers = {};
-  if (body) headers['Content-Type'] = 'application/json';
+  const form = body instanceof FormData;
+  if (body && !form) headers['Content-Type'] = 'application/json';
   if (token) headers.Authorization = `Bearer ${token}`;
   let res;
   try {
-    res = await fetch(API_BASE + path, { method, headers, body: body && JSON.stringify(body) });
+    res = await fetch(API_BASE + path, { method, headers, body: form ? body : body && JSON.stringify(body) });
   } catch {
     throw new ApiError('Cannot reach the server. Check your connection and try again.', 0);
   }

@@ -3,6 +3,9 @@ export const ROUTES = {
   home: '/',
   investigator: '/investigator',
   user: '/user',                    // User Login page
-  userDashboard: '/user/dashboard', // your dashboard (not built yet)
+  userDashboard: '/user/complaints', // change to '/user/dashboard' once it exists
+  complaints: '/user/complaints',
+  dashboard: null, submit: null, evidence: null, notifications: null,
+  help: null, profile: null, settings: null,
   register: null,                   // set to '/register' once that page exists
 };
