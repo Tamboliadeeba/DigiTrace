@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { logout } from '../App.jsx';
 import { useNotifications } from '../context/NotificationContext.jsx';
+import HeaderSearch from './HeaderSearch.jsx';
 import { Icon } from './ui.jsx';
 
 const MAIN = [
@@ -38,6 +39,18 @@ export default function Layout({ route = 'dashboard', name, children }) {
   const [drawer, setDrawer] = useState(false);
   const [menu, setMenu] = useState(false);
   const active = route || 'dashboard';
+  const notif = active === 'notifications';
+  const [online, setOnline] = useState(navigator.onLine);
+
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine);
+    window.addEventListener('online', update);
+    window.addEventListener('offline', update);
+    return () => {
+      window.removeEventListener('online', update);
+      window.removeEventListener('offline', update);
+    };
+  }, []);
 
   useEffect(() => {
     setDrawer(false);
@@ -59,7 +72,7 @@ export default function Layout({ route = 'dashboard', name, children }) {
   );
 
   return (
-    <div className={`shell ${collapsed ? 'collapsed' : ''} ${drawer ? 'drawer-open' : ''}`}>
+    <div className={`shell ${notif ? 'notif' : ''} ${collapsed ? 'collapsed' : ''} ${drawer ? 'drawer-open' : ''}`}>
       <aside className="sidebar">
         <Logo />
         <div className="gold-line" />
@@ -81,14 +94,24 @@ export default function Layout({ route = 'dashboard', name, children }) {
             <Icon name="menu" size={34} />
           </button>
           <span className="vline" />
-          <h1>User Dashboard</h1>
-          <div className="secure"><Icon name="shield" /> Secure Session</div>
-          <span className="vline hide-sm" />
-          <p className="welcome">Welcome back, <strong>{name}</strong></p>
+          <h1>{notif ? 'Notifications' : 'User Dashboard'}</h1>
+          {notif ? <HeaderSearch /> : (
+            <>
+              <div className="secure"><Icon name="shield" /> Secure Session</div>
+              <span className="vline hide-sm" />
+              <p className="welcome">Welcome back, <strong>{name}</strong></p>
+            </>
+          )}
           <a className="icon-btn bell" href="#/notifications" aria-label={`Notifications, ${unread} unread`}>
             <Icon name="bell" size={30} />
             {unread > 0 && <span className="count">{unread}</span>}
           </a>
+          {notif && (
+            <>
+              <span className={`online ${online ? '' : 'off'}`}><i />{online ? 'Online' : 'Offline'}</span>
+              <span className="who">{name}</span>
+            </>
+          )}
           <div className="account">
             <button className="icon-btn" onClick={() => setMenu((v) => !v)} aria-label="Account menu"
               aria-expanded={menu}>
@@ -107,12 +130,14 @@ export default function Layout({ route = 'dashboard', name, children }) {
 
         <main className="content">{children}</main>
 
+        {notif ? <footer className="n-footer" /> : (
         <footer className="footer">
           <span className="rule" />
           <span className="footer-shield"><Icon name="shield" size={42} /></span>
           <p>Together for a Safer, More Transparent Financial Ecosystem.</p>
           <span className="rule" />
         </footer>
+        )}
       </div>
     </div>
   );

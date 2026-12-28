@@ -73,10 +73,10 @@ function RecentComplaints({ refreshKey }) {
 }
 
 function NotificationPanel() {
-  const { items, loading, error, markRead } = useNotifications();
+  const { items, loading, error, actionError, markRead } = useNotifications();
   return (
     <Card icon="bell" title="Notifications" link="View All" to="#/notifications">
-      {error && <ErrorBox message={error} />}
+      {(error || actionError) && <ErrorBox message={error || actionError} />}
       {loading ? <Skeleton /> : items.length ? <NotificationRows items={items.slice(0, 3)} onRead={markRead} /> :
         !error && <p className="empty">You're all caught up. No new notifications.</p>}
     </Card>

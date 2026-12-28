@@ -19,7 +19,11 @@ const PATHS = {
   chevron: 'M9 5l7 7-7 7',
   down: 'M6 9l6 6 6-6',
   arrow: 'M4 12h15M13 6l6 6-6 6',
-  plus: 'M12 5v14M5 12h14'
+  plus: 'M12 5v14M5 12h14',
+  search: 'M11 18a7 7 0 100-14 7 7 0 000 14zM16 16l5 5',
+  mail: 'M3 6h18v13H3zM3 7l9 7 9-7',
+  bolt: 'M13 2L5 13h6l-1 9 9-12h-6z',
+  close: 'M6 6l12 12M18 6L6 18'
 };
 
 export function Icon({ name, size = 22 }) {

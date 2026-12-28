@@ -1,8 +1,7 @@
 import { useState } from 'react';
-import { useNotifications } from '../context/NotificationContext.jsx';
 import { authApi } from '../services/dataServices.js';
 import { saveSession } from '../services/authService.js';
-import { Card, ErrorBox, NotificationRows, Skeleton } from '../components/ui.jsx';
+import { Card, ErrorBox } from '../components/ui.jsx';
 
 // Replace with your existing User Login page if you already have one.
 export function Login() {
@@ -39,17 +38,6 @@ export function Login() {
         </form>
       </div>
     </div>
-  );
-}
-
-export function Notifications() {
-  const { items, loading, error, markRead } = useNotifications();
-  return (
-    <Card icon="bell" title="Notifications" className="page">
-      {error && <ErrorBox message={error} />}
-      {loading ? <Skeleton /> : items.length ? <NotificationRows items={items} onRead={markRead} /> :
-        !error && <p className="empty">You're all caught up. No new notifications.</p>}
-    </Card>
   );
 }
 
