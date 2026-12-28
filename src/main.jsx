@@ -1,19 +1,55 @@
-import React from 'react';
+// STANDALONE TEST RUNNER ONLY. Do not copy this file into your existing project.
 import { createRoot } from 'react-dom/client';
-import App from './App.jsx';
-import UserLoginPage from './pages/UserLoginPage.jsx';
-import MyComplaints from './complaints/MyComplaints.jsx';
-import RequireUser from './auth/RequireUser.jsx';
-import HelpSupport from './help/HelpSupport.jsx';
-import UserProfile from './profile/UserProfile.jsx';
-import NetworkPage from './network/NetworkPage.jsx';
-import { ROUTES } from './routes.js';
-import './styles.css';
+import { useState } from 'react';
+import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
+import InvestigatorShell from './features/transaction-analysis/optional/InvestigatorShell';
+import { API_BASE_URL, ROUTES, session } from './features/transaction-analysis/config';
 
-const path = window.location.pathname.replace(/\/+$/, '') || '/';
+function TestLogin() {
+  const [form, setForm] = useState({ investigatorId: '', password: '' });
+  const [error, setError] = useState('');
+  const navigate = useNavigate();
+  const submit = async (e) => {
+    e.preventDefault();
+    try {
+      const res = await fetch(`${API_BASE_URL}/auth/login`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(form),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Login failed');
+      localStorage.setItem('token', data.token);
+      localStorage.setItem('role', data.role);
+      localStorage.setItem('name', data.name);
+      localStorage.setItem('investigatorId', form.investigatorId);
+      navigate(ROUTES.transactions);
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+  return (
+    <form onSubmit={submit} style={{ display: 'grid', gap: 12, width: 280, margin: '15vh auto', fontFamily: 'sans-serif' }}>
+      <h2>DigiTrace test login</h2>
+      {Object.keys(form).map((k) => (
+        <input key={k} required type={k === 'password' ? 'password' : 'text'} placeholder={k} value={form[k]}
+          onChange={(e) => setForm({ ...form, [k]: e.target.value })} style={{ padding: 10 }} />
+      ))}
+      <button style={{ padding: 10 }}>Log in</button>
+      {error && <p style={{ color: '#F5C84C' }}>{error}</p>}
+    </form>
+  );
+}
+
+function Protected() {
+  const { role } = session.getUser();
+  return session.getToken() && role === 'investigator' ? <InvestigatorShell /> : <Navigate to={ROUTES.login} replace />;
+}
+
 createRoot(document.getElementById('root')).render(
-  path === ROUTES.network ? <NetworkPage />
-    : path === ROUTES.profile ? <RequireUser><UserProfile /></RequireUser>
-    : path === ROUTES.help ? <RequireUser><HelpSupport /></RequireUser>
-    : path === ROUTES.complaints ? <RequireUser><MyComplaints /></RequireUser>
-    : path === ROUTES.user ? <UserLoginPage /> : <App />);
+  <BrowserRouter>
+    <Routes>
+      <Route path={ROUTES.login} element={<TestLogin />} />
+      <Route path={ROUTES.transactions} element={<Protected />} />
+      <Route path="*" element={<Navigate to={ROUTES.transactions} replace />} />
+    </Routes>
+  </BrowserRouter>,
+);
