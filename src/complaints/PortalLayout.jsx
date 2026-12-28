@@ -12,7 +12,7 @@ const NAV = [['Dashboard', 'home', 'dashboard'], ['Submit Complaint', 'plus', 's
 const ACCOUNT = [['User Profile', 'user', 'profile'], ['Settings', 'gear', 'settings']];
 
 // onComplaint: open a complaint in place. onSearch: Enter in the header search.
-export default function PortalLayout({ active, title, query, setQuery, onSearch, onComplaint, crumb = title, placeholder = 'Search cases, accounts or transactions...', children }) {
+export default function PortalLayout({ active, title, query, setQuery, onSearch, onComplaint, crumb = title, nav = NAV, account = ACCOUNT, portalName = 'USER PORTAL', home = 'dashboard', signOut = ROUTES.user, userLabel, linkNotes = true, placeholder = 'Search cases, accounts or transactions...', children }) {
   const [notes, setNotes] = useState([]);
   const [noteError, setNoteError] = useState('');
   const [panel, setPanel] = useState(false);
@@ -33,7 +33,7 @@ export default function PortalLayout({ active, title, query, setQuery, onSearch,
   const openNotes = () => setPanel(true);
   const go = (key) => {
     if (ROUTES[key]) window.location.assign(ROUTES[key]);
-    else if (key === 'notifications') openNotes();
+    else if (key === 'notifications' || key === 'alerts') openNotes();
     else setToast('That page is not available yet.');
   };
 
@@ -44,6 +44,7 @@ export default function PortalLayout({ active, title, query, setQuery, onSearch,
         await markRead(n.id);
         setNotes((all) => all.map((x) => (x.id === n.id ? { ...x, read: true } : x)));
       }
+      if (!linkNotes) return;
       const { complaints } = await authRequest('/complaints');
       const match = complaints.find((c) => n.message.split(/\W+/).includes(c.complaintId));
       if (!match) return;
@@ -54,7 +55,7 @@ export default function PortalLayout({ active, title, query, setQuery, onSearch,
 
   const item = ([label, icon, key]) => (
     <button key={key} className={key === active ? 'active' : ''} onClick={() => go(key)}>
-      <Icon name={icon} />{label}{key === 'notifications' && unread > 0 && <em>{unread}</em>}
+      <Icon name={icon} />{label}{(key === 'notifications' || key === 'alerts') && unread > 0 && <em>{unread}</em>}
     </button>
   );
 
@@ -62,11 +63,11 @@ export default function PortalLayout({ active, title, query, setQuery, onSearch,
     <div className={`portal ${side ? 'open' : ''}`}>
       <aside>
         <div className="logo"><Logo /></div>
-        <small>USER PORTAL</small>
-        <nav aria-label="Portal">{NAV.map(item)}</nav>
+        <small>{portalName}</small>
+        <nav aria-label="Portal">{nav.map(item)}</nav>
         <hr />
-        {ACCOUNT.map(item)}
-        <button onClick={() => { logout(); window.location.assign(ROUTES.user); }}><Icon name="logout" />Logout</button>
+        {account.map(item)}
+        <button onClick={() => { logout(); window.location.assign(signOut); }}><Icon name="logout" />Logout</button>
         <Fingerprint className="print" />
       </aside>
       <div className="content">
@@ -77,8 +78,8 @@ export default function PortalLayout({ active, title, query, setQuery, onSearch,
             onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && onSearch?.()} />
           <button className="bell" aria-label={`Notifications, ${unread} unread`} onClick={() => setPanel(!panel)}><Icon name="bell" />{unread > 0 && <em>{unread}</em>}</button>
           <span>{online ? '● Online' : '○ Offline'}</span>
-          <details><summary><Icon name="user" />{getSession()?.name} ▾</summary>
-            <button className="btn" onClick={() => go('profile')}>User Profile</button></details>
+          <details><summary><Icon name="user" />{userLabel ?? getSession()?.name} ▾</summary>
+            <button className="btn" onClick={() => go(account[0][2])}>{account[0][0]}</button></details>
           {panel && <div className="box notes">
             {noteError && <p role="alert">{noteError}</p>}
             {notes.length === 0 ? !noteError && <p>No notifications.</p> : notes.map((n) => (
@@ -87,7 +88,7 @@ export default function PortalLayout({ active, title, query, setQuery, onSearch,
           </div>}
         </header>
         <main>
-          <p className="crumbs"><Icon name="home" /><button onClick={() => go('dashboard')}>Dashboard</button> › {crumb}</p>
+          <p className="crumbs"><Icon name="home" /><button onClick={() => go(home)}>Dashboard</button> › {crumb}</p>
           {toast && <p className="box" role="status">{toast}</p>}
           {children({ go, openNotes })}
         </main>

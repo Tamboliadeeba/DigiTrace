@@ -1,80 +1,80 @@
-import { useEffect, useState } from 'react';
-import { clearSession, getSession } from './services/authService.js';
-import { NotificationProvider } from './context/NotificationContext.jsx';
-import Layout from './components/Layout.jsx';
-import NotificationsPage from './pages/NotificationsPage.jsx';
-import InvestigatorApp from './investigator/InvestigatorApp.jsx';
-import UserDashboard from './pages/UserDashboard.jsx';
-import { ComplaintDetails, ComplaintList, ComplaintSubmission, EvidenceUpload } from './pages/ComplaintPages.jsx';
-import { Help, Login, Settings, UserProfile } from './pages/OtherPages.jsx';
+import { useState } from 'react';
+import Icon from './icons.jsx';
+import Logo from './Logo.jsx';
+import { Network, Bank, Fingerprint, Chart, Laptop } from './Art.jsx';
+import { ROUTES } from './routes.js';
 
-// Small hash router, so no extra library is needed.
-function useRoute() {
-  const read = () => window.location.hash.replace(/^#/, '');
-  const [route, setRoute] = useState(read);
-  useEffect(() => {
-    const onChange = () => {
-      setRoute(read());
-      window.scrollTo(0, 0);
-    };
-    window.addEventListener('hashchange', onChange);
-    return () => window.removeEventListener('hashchange', onChange);
-  }, []);
-  return route;
+const LINKS = [['Home', 'home'], ['About', 'about'], ['How It Works', 'how'], ['Contact', 'contact']];
+
+const PORTALS = [
+  { key: 'investigator', name: 'Investigator', icon: 'search', cta: 'Continue as Investigator',
+    features: [['chip', 'AI-Powered Risk Analysis'], ['network', 'Account Network Visualization'], ['report', 'Investigation Reports']] },
+  { key: 'user', name: 'User', icon: 'user', cta: 'Continue as User',
+    features: [['plus', 'Submit Fraud Complaints'], ['upload', 'Upload Supporting Evidence'], ['clock', 'Track Complaint Status']] },
+];
+
+function Navbar() {
+  const [active, setActive] = useState('home');
+  const [open, setOpen] = useState(false);
+  return (
+    <header className="nav">
+      <a className="logo" href="#home" onClick={() => setActive('home')}>
+        <Logo />
+      </a>
+      <button className="menu" aria-expanded={open} aria-label="Menu" onClick={() => setOpen(!open)}>☰</button>
+      <nav className={open ? 'open' : ''}>
+        {LINKS.map(([label, id]) => (
+          <a key={id} href={`#${id}`} className={active === id ? 'active' : ''}
+            onClick={() => { setActive(id); setOpen(false); }}>{label}</a>
+        ))}
+      </nav>
+      <div className="secure"><Icon name="shield" />Secure Financial Intelligence Platform</div>
+    </header>
+  );
 }
 
-export function logout() {
-  clearSession();
-  window.location.hash = '#/login';
+function PortalCard({ portal }) {
+  return (
+    <article className={`card ${portal.key}`}>
+      {portal.key === 'investigator'
+        ? <><Network className="art left" /><Bank className="art right" /></>
+        : <><Chart className="art left" /><Laptop className="art right" /></>}
+      <div className="emblem">
+        <Icon name={portal.icon} />
+        {portal.key === 'user' && <Icon name="shield" className="badge" />}
+      </div>
+      <h2>{portal.name} <b>Portal</b></h2>
+      <ul>
+        {portal.features.map(([icon, text]) => <li key={icon}><Icon name={icon} />{text}</li>)}
+      </ul>
+      <a className="cta" href={ROUTES[portal.key]}>{portal.cta} →</a>
+    </article>
+  );
 }
 
 export default function App() {
-  const route = useRoute();
-  const session = getSession();
-  const [forbidden, setForbidden] = useState(false);
-
-  useEffect(() => {
-    const onForbidden = () => setForbidden(true);
-    window.addEventListener('digitrace:forbidden', onForbidden);
-    return () => window.removeEventListener('digitrace:forbidden', onForbidden);
-  }, []);
-  useEffect(() => setForbidden(false), [route]);
-
-  if (route === '/login' || !session) return <Login />;
-
-  const investigator = session.role === 'investigator';
-  if (investigator && !forbidden) return <InvestigatorApp route={route} session={session} />;
-
-  if (session.role !== 'user' || forbidden || route.startsWith('/investigator')) {
-    return (
-      <div className="center-screen">
-        <div className="card narrow">
-          <h2>Access denied</h2>
-          <p>This account is not allowed to view this page.</p>
-          <button className="btn primary" onClick={logout}>Sign out</button>
-        </div>
-      </div>
-    );
-  }
-
-  const [, section, id] = route.split('/');
-  let page;
-  switch (section) {
-    case 'submit': page = <ComplaintSubmission />; break;
-    case 'complaints':
-      page = id ? <ComplaintDetails key={id} id={decodeURIComponent(id)} /> : <ComplaintList />;
-      break;
-    case 'evidence': page = <EvidenceUpload key={id} initialId={id ? decodeURIComponent(id) : ''} />; break;
-    case 'notifications': page = <NotificationsPage />; break;
-    case 'help': page = <Help />; break;
-    case 'profile': page = <UserProfile session={session} />; break;
-    case 'settings': page = <Settings />; break;
-    default: page = <UserDashboard />;
-  }
-
   return (
-    <NotificationProvider key={session.token}>
-      <Layout route={section} name={session.name}>{page}</Layout>
-    </NotificationProvider>
+    <div className="page">
+      <Navbar />
+      <main id="home">
+        <Network className="bg net-l" /><Bank className="bg bank" />
+        <Network className="bg net-r" /><Fingerprint className="bg finger" /><Chart className="bg chart" />
+        <section id="about" className="hero">
+          <h1>
+            <span>Every Transaction Leaves a <em className="cyan">Trace.</em></span>
+            <span>Every Fraud Leaves a <em className="gold">Signal.</em></span>
+          </h1>
+          <p>Empowering individuals and financial investigators with intelligent tools to identify suspicious transactions, uncover connected mule accounts and trace fraudulent money flows.</p>
+        </section>
+        <section id="how" className="portals">
+          {PORTALS.map((p) => <PortalCard key={p.key} portal={p} />)}
+        </section>
+      </main>
+      <footer id="contact">
+        <div><strong>DigiTrace</strong> – Intelligent Financial Investigation &amp; Fraud Detection</div>
+        <div><i>Every Transaction Leaves a Trace. Every Fraud Leaves a Signal.</i></div>
+        <div><Icon name="shield" />Secure Platform | Privacy-Focused | Explainable Intelligence</div>
+      </footer>
+    </div>
   );
 }

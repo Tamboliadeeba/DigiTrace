@@ -28,10 +28,18 @@ export function logout() {
 
 // Use this for every protected API call. A 401 ends the session.
 export async function authRequest(path, options = {}) {
+  const wasInvestigator = getSession()?.role === 'investigator';
   try {
     return await request(path, { ...options, token: getSession()?.token });
   } catch (err) {
-    if (err.status === 401) { logout(); window.location.assign('/user'); }
+    if (err.status === 401) { logout(); window.location.assign(wasInvestigator ? '/investigator/network' : '/user'); }
     throw err;
   }
+}
+
+export async function loginInvestigator(investigatorId, password) {
+  const data = await request('/auth/login', { method: 'POST', body: { investigatorId, password } });
+  if (!data?.token || data.role !== 'investigator') throw new ApiError('This account cannot sign in to the Investigation Portal.', 403);
+  logout();
+  sessionStorage.setItem(KEY, JSON.stringify({ token: data.token, role: data.role, name: data.name, investigatorId }));
 }

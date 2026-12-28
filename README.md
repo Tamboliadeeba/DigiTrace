@@ -1,55 +1,32 @@
-# DigiTrace: Mule Account Detection page
+# DigiTrace: landing page and User Login (React + Vite)
 
-## See it first (no install, needs only Node)
-    node mock-server/server.js
-Open http://localhost:5000, upload `mock-server/sample-transactions.csv`, then click **Run Detection Analysis**.
-This uses SAMPLE data. Stop this server before starting your real backend (same port).
+Needs Node.js 18 or newer.
 
-## Add it to your project
-1. Copy `frontend/src/features/mule-detection/` into your React app's `src/features/`.
-2. Edit `config.js`: your route paths, and the storage key where login saves the JWT.
-3. Add the route (react-router), inside your investigator-only route guard:
+    npm install
+    npm run dev
 
-       import MuleAccountDetectionRoute from './features/mule-detection/MuleAccountDetectionRoute';
-       <Route path="/investigator/mule-detection" element={<MuleAccountDetectionRoute />} />
+- Landing page: http://localhost:5173/
+- User Login: http://localhost:5173/user
 
-4. If your dashboard already has a sidebar and header (likely), use them and switch ours off:
+Login calls POST /api/auth/login on http://localhost:5000 (change with VITE_API_URL in .env).
+The backend must allow CORS from http://localhost:5173.
 
-       <MuleAccountDetectionRoute showSidebar={false} showHeader={false} />
+Not included: backend, user dashboard, registration page. Routes are in src/routes.js.
+Wrap protected pages in RequireUser and make protected calls with authRequest.
 
-   With `showHeader={false}` the page's search box is not shown.
-   Then delete `components/shell/` and its import if you want no second sidebar in the code.
-5. Your backend must allow CORS from the frontend's address (or use a dev proxy).
+## My Complaints: http://localhost:5173/user/complaints (log in first)
 
-The `.png` import works in Vite and Create React App. No new packages besides React (and react-router for the route file).
+Missing from API contract v1, so not shown or filtered: fraud category and submission date.
+The table shows the complaint title and incident date instead.
+listComplaints calls the detail endpoint once per complaint; adding incidentDate and
+transactionId to GET /api/complaints would remove those extra calls.
 
-## Check against your backend
-- **Investigator ID:** the login response does not include it. It is read from the JWT payload
-  (`investigatorId`, `userId` or `sub`) or a stored `investigatorId` value.
-- **Status before analysis:** the contract lists PROCESSING, COMPLETED, FAILED only. Results load on COMPLETED.
-- **Network page:** receives `?datasetId=...&accountId=...`. It must read these to highlight the account.
-- **Token storage:** the token is read from localStorage or sessionStorage, not from cookies.
+## Help & Support: http://localhost:5173/user/help
+Set VITE_SUPPORT_EMAIL in .env to show a support email.
+Backend needed: API contract v1 has no support-request endpoint, so the form sends nothing.
 
-## What the current API cannot provide
-| Item | What the page shows |
-|---|---|
-| Mule classification | "High-Risk Accounts Requiring Review" (same number as High-Risk Accounts) |
-| Accounts under review, investigation status | "Not available" |
-| Detection date | "Not available" |
-| Growth percentages | Omitted. Card graph lines are decoration only |
-| Per-stage progress | Overall dataset status only |
-| Behaviour indicators | Marked "Supported" when the wording of a backend reason matches (keyword match) |
-| Dataset list | Last dataset ID is remembered in the browser; you can also type an ID |
-| Search of cases | Search covers account and transaction IDs of the loaded dataset |
+## User Profile: http://localhost:5173/user/profile
+API contract v1 has no profile, password, 2FA or login-activity endpoints. Those fields show "Not available" and nothing is saved.
 
-Duplicate-case protection is per browser. Real protection needs a backend check.
-
-## Proposed API extensions (not implemented)
-- `GET /api/datasets` : list datasets
-- Add `detectedAt`, `reviewStatus`, `muleClassification` and `indicators[]` to account responses
-- `GET /api/cases?datasetId=` : find existing cases
-
-## Differences from the screenshot
-Your seven-colour rule replaces the green and red (online dot, badges, growth figures).
-The breadcrumb says Home, as written in your brief. A dataset bar was added for upload and status.
-The logo is cropped from the screenshot; replace it with your original logo file.
+## Network Visualization: http://localhost:5173/investigator/network
+Includes a temporary investigator sign-in. Enter a dataset ID or upload a CSV (contract v1 has no dataset list).
