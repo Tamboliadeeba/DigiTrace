@@ -23,7 +23,12 @@ const PATHS = {
   search: 'M11 18a7 7 0 100-14 7 7 0 000 14zM16 16l5 5',
   mail: 'M3 6h18v13H3zM3 7l9 7 9-7',
   bolt: 'M13 2L5 13h6l-1 9 9-12h-6z',
-  close: 'M6 6l12 12M18 6L6 18'
+  close: 'M6 6l12 12M18 6L6 18',
+  users: 'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-6 7-6s7 2 7 6M16 4a3.5 3.5 0 010 7M18 15c2.500.5 4 2.500 4 6',
+  network: 'M12 12L6 6M12 12l6-6M12 12l-6 6M12 12l6 6M5 7a2 2 0 100-4 2 2 0 000 4zM19 7a2 2 0 100-4 2 2 0 000 4zM5 21a2 2 0 100-4 2 2 0 000 4zM19 21a2 2 0 100-4 2 2 0 000 4zM12 14a2 2 0 100-4 2 2 0 000 4z',
+  pie: 'M12 3a9 9 0 109 9h-9zM15 3.5A9 9 0 0120.5 9H15z',
+  calendar: 'M4 5h16v16H4zM4 10h16M8 3v4M16 3v4M8 14h2M14 14h2M8 17h2',
+  warning: 'M12 3L2 20h20zM12 9v5M12 17v.5'
 };
 
 export function Icon({ name, size = 22 }) {

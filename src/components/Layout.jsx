@@ -17,7 +17,7 @@ const BOTTOM = [
   ['settings', 'Settings', 'settings']
 ];
 
-function Logo() {
+export function Logo() {
   return (
     <div className="logo">
       <svg viewBox="0 0 120 90" width="116" aria-hidden="true">

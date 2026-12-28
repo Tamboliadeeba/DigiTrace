@@ -11,8 +11,8 @@ export function getSession() {
   }
 }
 
-export function saveSession({ token, role, name }) {
-  localStorage.setItem(KEY, JSON.stringify({ token, role, name }));
+export function saveSession({ token, role, name, investigatorId }) {
+  localStorage.setItem(KEY, JSON.stringify({ token, role, name, investigatorId }));
 }
 
 export function clearSession() {

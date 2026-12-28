@@ -1,7 +1,7 @@
 import { Icon } from './ui.jsx';
 
 // Rough continent outlines, filled with dots.
-const LAND = [
+export const LAND = [
   'M20 25l60-12 55 10-12 30-30 8-8 28-22-14-30-8z', 'M110 90l30 8 8 22-20 40-14-32z',
   'M215 25l45-8 20 18-30 22-35-8z', 'M222 62l45-2 20 28-22 55-24-30-22-28z',
   'M285 20l90-10 70 20-25 35-40 5-15 28-30-28-45-5z', 'M400 105l45-5 15 28-48 8z'

@@ -5,6 +5,7 @@ import { Card, ErrorBox } from '../components/ui.jsx';
 
 // Replace with your existing User Login page if you already have one.
 export function Login() {
+  const [type, setType] = useState('user');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -15,10 +16,13 @@ export function Login() {
     setBusy(true);
     setError('');
     try {
-      const session = await authApi.login(email, password);
-      if (session.role !== 'user') return setError('Please use a user account to sign in here.');
-      saveSession(session);
-      window.location.hash = '#/dashboard';
+      const investigator = type === 'investigator';
+      const session = investigator
+        ? await authApi.investigatorLogin(email.trim(), password)
+        : await authApi.login(email, password);
+      if (session.role !== type) return setError(`Please use an ${investigator ? 'investigator' : 'user'} account here.`.replace('an user', 'a user'));
+      saveSession({ ...session, investigatorId: investigator ? email.trim() : undefined });
+      window.location.hash = investigator ? '#/investigator/dashboard' : '#/dashboard';
     } catch (err) {
       setError(err.message);
     } finally {
@@ -29,12 +33,18 @@ export function Login() {
   return (
     <div className="center-screen">
       <div className="card narrow">
-        <h2>Digi<span className="cyan">Trace</span> User Login</h2>
+        <h2>Digi<span className="cyan">Trace</span> {type === 'user' ? 'User' : 'Investigator'} Login</h2>
         {error && <ErrorBox message={error} />}
         <form onSubmit={submit}>
-          <label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></label>
+          <label>{type === 'user' ? 'Email' : 'Investigator ID'}
+            <input type={type === 'user' ? 'email' : 'text'} value={email} onChange={(e) => setEmail(e.target.value)} required />
+          </label>
           <label>Password<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required /></label>
           <button className="btn primary" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
+          <button type="button" className="btn secondary"
+            onClick={() => { setType(type === 'user' ? 'investigator' : 'user'); setEmail(''); setError(''); }}>
+            {type === 'user' ? 'Investigator login' : 'User login'}
+          </button>
         </form>
       </div>
     </div>

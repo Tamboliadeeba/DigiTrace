@@ -1,10 +1,12 @@
-// Every backend call used by the User Dashboard. No investigator endpoints.
+// Backend calls used by both dashboards. Only shared endpoints are used by investigators.
 import { API_BASE, ApiError, apiRequest, toResult } from './apiConfig.js';
 import { getSession } from './authService.js';
 
 export const authApi = {
   login: (email, password) =>
-    apiRequest('/auth/login', { method: 'POST', body: { email, password }, auth: false })
+    apiRequest('/auth/login', { method: 'POST', body: { email, password }, auth: false }),
+  investigatorLogin: (investigatorId, password) =>
+    apiRequest('/auth/login', { method: 'POST', body: { investigatorId, password }, auth: false })
 };
 
 export const dashboardService = {
