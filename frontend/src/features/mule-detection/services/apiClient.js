@@ -53,3 +53,19 @@ export function upload(path, formData, onProgress) {
     xhr.send(formData);
   });
 }
+
+// Binary download (PDF). Errors are still returned by the backend as JSON.
+export async function requestBlob(path) {
+  const token = getToken();
+  let res;
+  try {
+    res = await fetch(API_BASE_URL + path, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  } catch {
+    throw new ApiError('Cannot reach the DigiTrace server. Check that the backend is running.', 0);
+  }
+  if (!res.ok) throw toError(res.status, await res.json().catch(() => null));
+  if (!(res.headers.get('content-type') || '').includes('application/pdf')) {
+    throw new ApiError('The server did not return a PDF file.', res.status);
+  }
+  return res.blob();
+}

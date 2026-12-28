@@ -16,9 +16,21 @@ const accounts = [['ACC_A', 87, 'HIGH', ['Money split into 3 accounts within 5 m
   ['ACC_B', 58, 'MEDIUM', ['Funds forwarded within 9 minutes']], ['ACC_C', 55, 'MEDIUM', ['Funds forwarded within 9 minutes']],
   ['ACC_F', 41, 'MEDIUM', []], ['ACC_D', 22, 'LOW', []], ['ACC_V', 8, 'LOW', []]]
   .map(([accountId, riskScore, riskLevel, reasons]) => ({ accountId, riskScore, riskLevel, reasons }));
-const datasets = {};
+const datasets = { DS001: { status: 'COMPLETED' } };
+// Smallest useful PDF, so preview and download can be tried.
+function samplePdf(text) {
+  const stream = `BT /F1 16 Tf 60 760 Td (${text}) Tj ET`;
+  const objs = ['<</Type/Catalog/Pages 2 0 R>>', '<</Type/Pages/Kids[3 0 R]/Count 1>>',
+    '<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</Font<</F1 4 0 R>>>>/Contents 5 0 R>>',
+    '<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>', `<</Length ${stream.length}>>stream\n${stream}\nendstream`];
+  let out = '%PDF-1.4\n';
+  const offsets = objs.map((o, i) => { const at = out.length; out += `${i + 1} 0 obj\n${o}\nendobj\n`; return at; });
+  const xref = out.length;
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}`;
+  return `${out}trailer\n<</Size ${objs.length + 1}/Root 1 0 R>>\nstartxref\n${xref}\n%%EOF`;
+}
 const notes = [{ id: 'NTF001', message: 'CMP001 is under review', read: false }, { id: 'NTF002', message: 'New complaint received', read: false }];
-let next = 1;
+let next = 2;
 
 const send = (res, code, body, type = 'application/json') => {
   res.writeHead(code, { 'Content-Type': type, 'Access-Control-Allow-Origin': '*',
@@ -48,6 +60,11 @@ http.createServer((req, res) => {
       n.read = true; return send(res, 200, { id: n.id, read: true });
     }
     if (route === 'GET investigator') return send(res, 200, { complaints: [{ complaintId: 'CMP001', userName: 'Asha', amount: 50000, status: 'UNDER_REVIEW' }] });
+    if (route === 'GET cases') {
+      if (p[1] !== 'CASE001') return send(res, 404, { error: 'Case not found' });
+      if (p[2] === 'report') return send(res, 200, samplePdf('DigiTrace SAMPLE case report - CASE001'), 'application/pdf');
+      return send(res, 200, { caseId: 'CASE001', status: 'OPEN', history: [{ action: 'CASE_CREATED', by: 'INV001', at: '2026-12-28T15:00:00+05:30' }] });
+    }
     if (route === 'POST cases') return send(res, 201, { caseId: 'CASE001', status: 'OPEN' });
     if (p[0] !== 'datasets') return send(res, 404, { error: 'Not found' });
     if (req.method === 'POST' && !p[1]) {

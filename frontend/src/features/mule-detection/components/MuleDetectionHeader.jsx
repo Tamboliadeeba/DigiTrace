@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import Icon from './Icon';
 
-export default function MuleDetectionHeader({ session, notifications, search, onSearch, onToggleSidebar, onNavigate, onLogout, routes, notify }) {
+export default function MuleDetectionHeader({ session, notifications, search, onSearch, onToggleSidebar, onNavigate, onLogout, routes, notify, title = 'Mule Account Detection' }) {
   const [open, setOpen] = useState(null);
   const [online, setOnline] = useState(() => navigator.onLine);
   useEffect(() => {
@@ -19,11 +19,11 @@ export default function MuleDetectionHeader({ session, notifications, search, on
   return (
     <header className="mdd-header">
       <button className="mdd-icon-btn" onClick={onToggleSidebar} aria-label="Toggle sidebar"><Icon name="menu" size={30} /></button>
-      <h2>Mule Account Detection</h2>
+      <h2>{title}</h2>
       <label className="mdd-search">
         <Icon name="search" size={20} />
         <input value={search} onChange={(e) => onSearch(e.target.value)}
-          placeholder="Search cases, accounts or transactions..." aria-label="Search accounts or transactions" />
+          placeholder="Search cases, accounts or transactions..." aria-label="Search" />
       </label>
       <div className="mdd-header-right">
         <div className="mdd-pop-wrap">

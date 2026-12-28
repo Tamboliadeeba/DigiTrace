@@ -11,9 +11,9 @@ const MAIN = [
 ];
 const BOTTOM = [['profile', 'user', 'Investigator Profile'], ['settings', 'gear', 'Settings']];
 
-export default function DigiTraceSidebar({ routes, unread, onNavigate, onLogout }) {
+export default function DigiTraceSidebar({ routes, unread, onNavigate, onLogout, active = 'mule' }) {
   const item = ([key, icon, label]) => (
-    <a key={key} href={routes[key]} className={key === 'mule' ? 'active' : ''} aria-current={key === 'mule' ? 'page' : undefined}
+    <a key={key} href={routes[key]} className={key === active ? 'active' : ''} aria-current={key === active ? 'page' : undefined}
       onClick={(e) => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); onNavigate(routes[key]); }}>
       <Icon name={icon} size={28} /><span>{label}</span>
       {key === 'alerts' && unread > 0 && <b className="mdd-badge">{unread}</b>}

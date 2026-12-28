@@ -27,6 +27,14 @@ const P = {
   list: 'M3 4h18v16H3zM7 9h10M7 13h10M7 17h6',
   upload: 'M12 16V4M7 9l5-5 5 5M4 17v3h16v-3',
   close: 'M5 5l14 14M19 5L5 19',
+  check: 'M12 22a10 10 0 100-20 10 10 0 000 20zM7.500 12l3 3 6-6',
+  clock: 'M12 22a10 10 0 100-20 10 10 0 000 20zM12 6v6l4 2',
+  eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 100-6 3 3 0 000 6z',
+  download: 'M12 4v12M7 11l5 5 5-5M4 20h16',
+  bolt: 'M13 2L4 14h7l-1 8 9-12h-7z',
+  calendar: 'M3 5h18v16H3zM3 10h18M8 2v5M16 2v5',
+  filePlus: 'M12 22H5V2h9l5 5v5M14 2v5h5M8 10h6M8 14h4M18 15v8M14 19h8',
+  fileArrow: 'M12 22H5V2h9l5 5v6M14 2v5h5M8 11h6M13 18h9M19 15l3 3-3 3',
 };
 
 export default function Icon({ name, size = 22, className = '' }) {

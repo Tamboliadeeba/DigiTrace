@@ -7,7 +7,7 @@ const DOTS = [];
 for (let x = 0; x < 300; x += 5) for (let y = 0; y < 115; y += 5)
   if (LAND.some(([cx, cy, rx, ry]) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1)) DOTS.push([x, y]);
 
-function HeroArt() {
+export function HeroArt() {
   return (
     <svg className="mdd-hero-art" viewBox="0 0 560 115" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
       <g fill="#27C5F5" opacity=".28">{DOTS.map(([x, y]) => <circle key={`${x}-${y}`} cx={x * 1.7} cy={y} r="1.3" />)}</g>
