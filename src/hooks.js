@@ -1,38 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
-import { listNotifications, markRead } from './services/notificationService.js';
 
-// Polls every 10 seconds, as the API contract says.
-export function useNotifications() {
-  const [items, setItems] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-
-  const load = useCallback(async () => {
-    try {
-      const data = await listNotifications();
-      setItems(data?.notifications || []);
-      setError('');
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
+// Load data from the API. Returns { data, error, loading, reload }.
+export function useLoad(fn, deps = []) {
+  const [state, setState] = useState({ data: null, error: '', loading: true });
+  const [tick, setTick] = useState(0);
   useEffect(() => {
-    load();
-    const id = setInterval(load, 10000);
-    return () => clearInterval(id);
-  }, [load]);
-
-  const read = async (id) => {
-    try {
-      await markRead(id);
-      setItems((list) => list.map((n) => (n.id === id ? { ...n, read: true } : n)));
-    } catch (e) {
-      setError(e.message);
-    }
-  };
-
-  return { items, loading, error, read, unread: items.filter((n) => !n.read).length };
+    let stale = false;
+    setState((s) => ({ ...s, loading: true, error: '' }));
+    fn().then(
+      (data) => !stale && setState({ data, error: '', loading: false }),
+      (e) => !stale && setState({ data: null, error: e.message, loading: false }),
+    );
+    return () => { stale = true; };
+  }, [...deps, tick]);
+  return { ...state, reload: useCallback(() => setTick((t) => t + 1), []) };
 }
