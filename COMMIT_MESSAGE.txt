@@ -1,0 +1,10 @@
+feat: add account relationship analysis and network graph (Phase 10)
+
+- Build directed NetworkX MultiDiGraph (one edge per transaction)
+- Calculate account connectivity, activity, component and centrality metrics
+- Include Phase 09 risk scores and levels on account nodes
+- Add explainable network indicators (observations, not risk scores)
+- Add investigator-only GET /api/datasets/:datasetId/graph with filters
+- Add internal Python endpoint POST /internal/graph
+- Add Python and Node end-to-end tests and documentation
+- No database migrations; graph is generated on request
