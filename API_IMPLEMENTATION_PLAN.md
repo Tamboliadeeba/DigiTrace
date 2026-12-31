@@ -22,9 +22,9 @@ Paths are under `/api` except the internal one. All except register and login ne
 |---|---|---|---|
 | POST /auth/register ✅ | Public, creates `user` only | 201 `{userId}` | 400, 409 |
 | POST /auth/login ✅ | Public; `email` or `investigatorId`, plus `password` | 200 `{token, role, name}` | 400, 401 |
-| POST /complaints | User | 201 `{complaintId, status}` | 400 |
-| GET /complaints | User, own only | `{complaints:[{complaintId,title,amount,status}]}` | |
-| GET /complaints/:complaintId | Owner or investigator | detail with `evidence` | 404 |
+| POST /complaints ✅ | User | 201 `{complaintId, status}` | 400 |
+| GET /complaints ✅ | User, own only | `{complaints:[{complaintId,title,amount,status}]}` | |
+| GET /complaints/:complaintId ✅ | Owner or investigator | detail with `evidence` | 404 |
 | POST /complaints/:complaintId/evidence | Owner; multipart `file`, PNG/JPG/PDF, 5 MB | 201 `{evidenceId,fileName}` | 400, 404, 413 |
 | GET /investigator/complaints?status= | Investigator | `{complaints:[{complaintId,userName,amount,status}]}` | |
 | PATCH /investigator/complaints/:complaintId | Investigator; `{status,remark}`; notifies user | `{complaintId,status}` | 400, 404 |
@@ -120,3 +120,32 @@ This is a proposal; replace it with your own 16-phase roadmap where they differ.
 | 16 | Security review, integration testing, deployment |
 
 Extra endpoints and fields should be added to the Contract before their phase ("change this file first").
+
+## 9. Complaint APIs (Phase 04, implemented and tested)
+
+All need `Authorization: Bearer <token>`. Errors are `{success:false, message, error, code}`.
+
+| Endpoint | Role | Success |
+|---|---|---|
+| POST /complaints | user | 201 `{complaintId,status:"SUBMITTED"}` |
+| GET /complaints | user, own only | 200 `{complaints:[{complaintId,title,amount,status,category,incidentDate,createdAt,evidence:[{evidenceId,fileName}]}]}` newest first |
+| GET /complaints/:complaintId | owner or investigator | 200, the list fields plus `description, transactionId, transactionDate, paymentMethod, bank, recipient, remark, userName, updatedAt`; evidence adds `size, uploadedAt, description` |
+
+Request validation (POST):
+
+| Field | Rule |
+|---|---|
+| title | required, up to 200 |
+| description | required, up to 5000 |
+| amount | required JSON number above 0, at most 2 decimals |
+| incidentDate | required, YYYY-MM-DD, 1900 or later, not after today (India) |
+| transactionDate | optional, same date rules |
+| transactionId | optional, up to 100 |
+| recipient | optional, up to 200 |
+| category | optional: UPI Fraud, Unauthorized Transaction, Phishing, Fake Payment Request, Other |
+| paymentMethod | optional: UPI, IMPS, NEFT, RTGS, Card, Other |
+| bank | optional: State Bank of India, HDFC Bank, ICICI Bank, Axis Bank, Paytm, PhonePe, Google Pay, Other |
+
+Other fields (owner, status, investigator) are ignored. Status codes: 400 invalid input, 401 not logged in, 403 wrong role, 404 missing or not yours, 413 body too large.
+
+Differences from the Contract: the extra fields above; optional values are `null` when empty; errors carry extra `success`, `message` and `code`. No pagination, because the frontend does not use it. A `COMPLAINT_CREATED` audit entry is written; notifications are not created yet.
