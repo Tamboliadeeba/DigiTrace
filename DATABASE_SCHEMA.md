@@ -670,7 +670,7 @@ Constraints and indexes:
 
 - Investigation records use `ON DELETE RESTRICT`. Only an account's profile, settings and preferences cascade.
 - `case_history` and `audit_logs` reject UPDATE and DELETE. This does not stop TRUNCATE or a database owner; give the app a limited database role in production.
-- Evidence removed by a user is marked with `deleted_at`, so APIs must filter it out.
+- A user can delete evidence only while the complaint is SUBMITTED and has no case. The file is removed and the row is kept with `deleted_at`, plus an audit entry.
 - No retention period is documented, so nothing is deleted automatically.
 
 ## Decisions and limits

@@ -31,7 +31,7 @@ export const findComplaint = async (db, complaintId, ownerId) => (await db.query
          to_char(c.transaction_date, 'YYYY-MM-DD') AS "transactionDate", c.payment_method AS "paymentMethod",
          c.bank_name AS bank, c.recipient, c.remark, u.name AS "userName",
          c.created_at AS "createdAt", c.updated_at AS "updatedAt",
-         COALESCE((SELECT json_agg(json_build_object('evidenceId', e.evidence_id, 'fileName', e.original_name,
+         COALESCE((SELECT json_agg(json_build_object('evidenceId', e.evidence_id, 'fileName', e.original_name, 'fileType', e.mime_type,
                      'size', e.size_bytes, 'uploadedAt', e.uploaded_at, 'description', e.description) ORDER BY e.id)
                    FROM evidence e WHERE e.complaint_id = c.id AND e.deleted_at IS NULL), '[]') AS evidence
   FROM complaints c JOIN users u ON u.id = c.user_id

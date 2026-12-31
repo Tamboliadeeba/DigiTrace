@@ -1,9 +1,13 @@
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 
 // Always read backend/.env, whichever folder the command is run from.
 dotenv.config({ path: fileURLToPath(new URL('../../.env', import.meta.url)), quiet: true });
 
+// The database accepts only these types, up to 5 MB.
+const EVIDENCE_TYPES = ['application/pdf', 'image/png', 'image/jpeg'];
+const MAX_BYTES = 5 * 1024 * 1024;
 const ENVIRONMENTS = ['development', 'test', 'production'];
 
 export function loadConfig(source = process.env) {
@@ -30,7 +34,19 @@ export function loadConfig(source = process.env) {
   const jwtExpiresIn = source.JWT_EXPIRES_IN || '1d';
   if (!/^[1-9]\d*[smhd]$/.test(jwtExpiresIn)) throw new Error('JWT_EXPIRES_IN must look like 30m, 12h or 1d');
 
+  // Uploaded evidence. A relative path is measured from the backend folder.
+  const evidenceDir = resolve(fileURLToPath(new URL('../../', import.meta.url)), source.EVIDENCE_STORAGE_PATH || 'storage/evidence');
+  const maxEvidenceBytes = Number(source.MAX_EVIDENCE_FILE_SIZE || MAX_BYTES);
+  if (!Number.isInteger(maxEvidenceBytes) || maxEvidenceBytes < 1 || maxEvidenceBytes > MAX_BYTES) {
+    throw new Error(`MAX_EVIDENCE_FILE_SIZE must be a number of bytes from 1 to ${MAX_BYTES}`);
+  }
+  const allowedEvidenceTypes = (source.ALLOWED_EVIDENCE_TYPES || EVIDENCE_TYPES.join(',')).split(',').map((type) => type.trim()).filter(Boolean);
+  if (!allowedEvidenceTypes.length || !allowedEvidenceTypes.every((type) => EVIDENCE_TYPES.includes(type))) {
+    throw new Error(`ALLOWED_EVIDENCE_TYPES can only contain: ${EVIDENCE_TYPES.join(', ')}`);
+  }
+
   return Object.freeze({
+    evidenceDir, maxEvidenceBytes, allowedEvidenceTypes,
     nodeEnv, port, frontendOrigins, apiPrefix,
     databaseUrl, jwtSecret, jwtExpiresIn,
   });

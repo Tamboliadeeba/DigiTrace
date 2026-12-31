@@ -25,7 +25,7 @@ Paths are under `/api` except the internal one. All except register and login ne
 | POST /complaints ✅ | User | 201 `{complaintId, status}` | 400 |
 | GET /complaints ✅ | User, own only | `{complaints:[{complaintId,title,amount,status}]}` | |
 | GET /complaints/:complaintId ✅ | Owner or investigator | detail with `evidence` | 404 |
-| POST /complaints/:complaintId/evidence | Owner; multipart `file`, PNG/JPG/PDF, 5 MB | 201 `{evidenceId,fileName}` | 400, 404, 413 |
+| POST /complaints/:complaintId/evidence ✅ | Owner; multipart `file`, PNG/JPG/PDF, 5 MB | 201 `{evidenceId,fileName}` | 400, 404, 413 |
 | GET /investigator/complaints?status= | Investigator | `{complaints:[{complaintId,userName,amount,status}]}` | |
 | PATCH /investigator/complaints/:complaintId | Investigator; `{status,remark}`; notifies user | `{complaintId,status}` | 400, 404 |
 | POST /datasets | Investigator; multipart CSV | 201 `{datasetId,rows}` | 400 |
@@ -53,7 +53,7 @@ risk `LOW 0-39, MEDIUM 40-69, HIGH 70-100`; amounts in rupees; times ISO 8601.
 | GET /cases | Investigator | `{cases:[...]}` |
 | GET /me, PATCH /me | Logged in, own | profile object without password |
 | POST /me/password | Logged in, own | `{currentPassword,newPassword}` → `{changed:true}` |
-| DELETE /complaints/:id/evidence/:evidenceId | Owner | `{deleted:true}` |
+| DELETE /complaints/:id/evidence/:evidenceId ✅ | Owner | `{deleted:true}` |
 | POST /support | Logged in | `{subject,category,complaintId,message}` → `{ticketId}` |
 
 A wrong current password must return 400, not 401: the client logs the user out on 401.
@@ -149,3 +149,16 @@ Request validation (POST):
 Other fields (owner, status, investigator) are ignored. Status codes: 400 invalid input, 401 not logged in, 403 wrong role, 404 missing or not yours, 413 body too large.
 
 Differences from the Contract: the extra fields above; optional values are `null` when empty; errors carry extra `success`, `message` and `code`. No pagination, because the frontend does not use it. A `COMPLAINT_CREATED` audit entry is written; notifications are not created yet.
+
+## 10. Evidence APIs (Phase 05, implemented and tested)
+
+Role `user`, own complaint only.
+
+| Endpoint | Request | Success | Errors |
+|---|---|---|---|
+| POST /complaints/:complaintId/evidence | multipart: `file`, optional `description` (up to 1000) | 201 `{evidenceId,fileName,fileType,size,uploadedAt,description}` | 400, 401, 403, 404, 413 |
+| DELETE /complaints/:complaintId/evidence/:evidenceId | none | 200 `{deleted:true}` | 401, 403, 404, 409 |
+
+Differences from the Contract: DELETE is not in it (the frontend uses it); 409 when evidence is locked; extra response fields; `fileType` also appears in complaint details.
+
+No download endpoint: the frontend only lists evidence. Investigators can see file details but cannot open files yet; this is needed for investigator review.
