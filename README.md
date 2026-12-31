@@ -1,30 +1,50 @@
-# DigiTrace (frontend)
+# DigiTrace Backend
 
-## Run it
+Node.js and Express API for DigiTrace. **Phase 01: foundation only.** The only endpoint is the health check.
+
+## Technology
+Node.js 20.19+ (ES modules), Express, dotenv, cors, helmet, morgan. Tests use Node's built-in runner.
+
+## Architecture
+`server.js` starts the server. `src/app.js` builds the Express app. A request goes through
+security headers, CORS, logging, body parsing, routes, then the 404 and error handlers.
+New features follow: route → middleware/validator → controller → service → database.
+
+    backend/
+    ├── server.js
+    ├── src/
+    │   ├── app.js
+    │   ├── config/       environment loading and validation
+    │   ├── controllers/  request handlers
+    │   ├── routes/       URL mapping
+    │   ├── middleware/   404 and error handling
+    │   ├── services/     business logic (later)
+    │   ├── validators/   input validation (later)
+    │   ├── database/     PostgreSQL (Phase 03)
+    │   └── utils/        response helpers, AppError
+    └── tests/
+
+## Setup and run
+From the repository root:
+
+    cd backend
     npm install
-    npm run dev          # http://localhost:5173
+    cp .env.example .env     # Windows: copy .env.example .env
+    npm run dev              # restarts on file changes
+    npm start                # production start
+    npm test
 
-Needs Node.js 20.19 or newer (22 recommended).
+For production set `NODE_ENV=production` and `FRONTEND_URL` to the deployed frontend.
 
-It starts with built-in sample data, so no backend is needed.
+The frontend runs separately, from the repository root: `npm install`, then `npm run dev`.
 
-| Login | Value |
-|---|---|
-| User | asha@example.com / password123 |
-| Investigator | INV001 / password123 |
+**Keep `VITE_USE_MOCK=true` for now.** Turning it off makes every page call endpoints that are not built yet.
 
-To erase the sample data, run `localStorage.clear()` in the browser console.
+## Health check
+`GET http://localhost:5000/api/health` (public)
 
-## Connect your backend
-Copy `.env.example` to `.env`, set `VITE_USE_MOCK=false` and `VITE_API_URL`, then restart.
-Read `BACKEND_NOTES.md` first.
+    { "success": true, "message": "DigiTrace backend is running",
+      "data": { "application": "DigiTrace", "status": "running",
+                "environment": "development", "timestamp": "2026-12-31T00:00:00.000Z" } }
 
-## Folders
-- `src/App.jsx` – every page route
-- `src/pages` – pages (`user/`, `investigator/`)
-- `src/components` – layout, shared UI, charts
-- `src/api/index.js` – every backend call
-- `src/api/mock.js` – sample backend (not used when `VITE_USE_MOCK=false`)
-- `src/styles/app.css` – all styles
-
-When you deploy, the host must serve `index.html` for every path.
+See `API_IMPLEMENTATION_PLAN.md` for all endpoints and open decisions.
