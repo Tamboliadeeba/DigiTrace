@@ -16,7 +16,8 @@ export function connectRealtime({ url, getToken }) {
   socket.on('connect', () => { setStatus('CONNECTED'); dispatch('sync'); }); // reload missed data
   socket.on('disconnect', () => setStatus(socket?.active ? 'RECONNECTING' : 'DISCONNECTED'));
   socket.on('connect_error', () => setStatus(socket?.active ? 'RECONNECTING' : 'DISCONNECTED'));
-  EVENTS.forEach((event) => socket.on(event, (payload) => {
+  EVENTS.forEach((event) => socket.on(event, (payload, ack) => {
+    if (typeof ack === 'function') ack(); // confirms delivery to the server
     if (seen.has(payload.eventId)) return;
     seen.add(payload.eventId);
     if (seen.size > 500) seen.delete(seen.values().next().value);
