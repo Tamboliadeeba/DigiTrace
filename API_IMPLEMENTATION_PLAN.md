@@ -7,7 +7,7 @@ Sources: API Contract Draft v1 ("Contract"), Features and Flow Charts ("Features
 - **Errors:** `{success:false, message, error:"text", code}`. `error` is text for the Contract and
   `src/api/client.js`. This replaces Phase 01's `error: {code}`.
 - **Success:** business endpoints return the Contract's bare shapes. Only `/health` uses `{success,message,data}`.
-- **Database:** only `users` and `investigators` exist. Phase 03 adds tables with new migrations.
+- **Database:** Phase 03 added the full schema (migrations 002-007); see `DATABASE_SCHEMA.md`. No business endpoints yet.
 
 Differences to add to the Contract:
 - Password rule: 8-72 characters with a letter and a number. The frontend only checks for 8, so it shows the server's message.
