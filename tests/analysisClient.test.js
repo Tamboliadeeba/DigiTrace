@@ -5,8 +5,8 @@ import { createServer } from 'node:http';
 import { AnalysisError, requestAnalysis } from '../src/services/analysisClient.js';
 
 const transactions = [{ transaction_id: 'T1', from_account: 'A', to_account: 'B', amount: 5, timestamp: '2026-01-01T00:00:00Z' }];
-const account = (accountId) => ({ accountId, riskScore: null, riskLevel: null, reasons: [], summary: {} });
-const good = { datasetId: 'DS001', summary: { totalTransactions: 1 }, activity: {}, accounts: [account('A'), account('B')] };
+const account = (accountId) => ({ accountId, riskScore: null, riskLevel: null, reasons: [], ruleFindings: [], summary: {} });
+const good = { datasetId: 'DS001', summary: { totalTransactions: 1 }, activity: {}, model: { status: 'UNAVAILABLE' }, accounts: [account('A'), account('B')] };
 
 describe('analysis service client', () => {
   let server, config, reply, seen;
@@ -43,6 +43,18 @@ describe('analysis service client', () => {
     ];
     for (const body of bad) {
       reply = { status: 200, body: typeof body === 'string' ? body : JSON.stringify(body) };
+      await fails(call(), /invalid response/);
+    }
+  });
+
+  test('accepts scores only from an available model, with the matching level', async () => {
+    const model = { status: 'SCORED', version: 'v1', algorithm: 'IsolationForest', trainingData: 'synthetic',
+      trainedAt: '2026-01-01T00:00:00Z', metrics: null };
+    const scored = (riskScore, riskLevel) => ({ ...good, model, accounts: [{ ...account('A'), riskScore, riskLevel }, account('B')] });
+    reply = { status: 200, body: JSON.stringify(scored(70, 'HIGH')) };
+    assert.equal((await call()).accounts[0].riskScore, 70);
+    for (const bad of [scored(101, 'HIGH'), scored(70, 'MEDIUM'), scored(12.5, 'LOW'), scored(null, 'LOW')]) {
+      reply = { status: 200, body: JSON.stringify(bad) };
       await fails(call(), /invalid response/);
     }
   });

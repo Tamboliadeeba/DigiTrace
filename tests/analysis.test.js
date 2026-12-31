@@ -41,8 +41,12 @@ describe('dataset analysis', { skip: !url && 'TEST_DATABASE_URL is not set' }, (
       if (mode === 'fail') return res.writeHead(500).end('{}');
       const { datasetId, transactions } = JSON.parse(text);
       const ids = new Set(transactions.flatMap((t) => [t.from_account, t.to_account]));
-      return res.end(JSON.stringify({ datasetId, activity: {}, summary: { totalTransactions: transactions.length },
-        accounts: [...ids].map((accountId) => ({ accountId, riskScore: null, riskLevel: null, reasons: [], summary: {} })) }));
+      const model = { status: 'SCORED', version: 'v1', algorithm: 'IsolationForest', trainingData: 'synthetic',
+        trainedAt: '2026-01-01T00:00:00Z', metrics: { precision: 0.5, recall: 1, evaluatedAt: '2026-01-02T00:00:00Z', evaluationData: 'synthetic' } };
+      const summary = { totalIn: 5, totalOut: 0, incomingCount: 1, outgoingCount: 0 };
+      return res.end(JSON.stringify({ datasetId, activity: {}, model, summary: { totalTransactions: transactions.length },
+        accounts: [...ids].map((accountId) => ({ accountId, riskScore: 75, riskLevel: 'HIGH', reasons: ['Unusual'],
+          ruleFindings: [{ code: 'HIGH_VELOCITY', reason: 'Many transactions' }], summary })) }));
     });
   };
   const finish = async () => {
@@ -100,10 +104,14 @@ describe('dataset analysis', { skip: !url && 'TEST_DATABASE_URL is not set' }, (
     await finish();
     const body = await settled();
     assert.equal(body.status, 'COMPLETED');
-    assert.equal(body.flaggedAccounts, null);
+    assert.equal(body.flaggedAccounts, 2);
     assert.deepEqual(body.summary, { totalTransactions: 1 });
     assert.equal((await db.query('SELECT * FROM analysis_results')).rowCount, 1);
-    assert.equal((await db.query('SELECT * FROM account_risk_results')).rowCount, 0);
+    assert.equal((await db.query('SELECT * FROM account_risk_results')).rowCount, 2);
+    assert.equal((await db.query('SELECT * FROM risk_explanations')).rowCount, 4);
+    const res = await fetch(base.replace('/datasets', '/model/metrics'), { headers: { Authorization: `Bearer ${boss}` } });
+    assert.deepEqual(await res.json(), { version: 'v1', precision: 0.5, recall: 1,
+      lastTrainedAt: '2026-01-01T00:00:00.000Z', evaluationData: 'synthetic' });
     assert.equal((await db.query('SELECT * FROM datasets')).rowCount, 1);
   });
 });

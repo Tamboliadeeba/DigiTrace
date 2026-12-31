@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { findDataset, insertAccounts, insertDataset, insertTransactions, logUpload } from '../repositories/datasets.js';
 import { findInvestigatorKey } from '../repositories/investigator.js';
+import { countFlagged } from '../repositories/riskResults.js';
 import { AppError } from '../utils/AppError.js';
 import { checkDataset, readTransactions } from '../validators/dataset.js';
 
@@ -60,8 +61,8 @@ export async function datasetDetails(db, datasetId) {
   const { errorMessage, summary, ...fields } = dataset;
   return {
     ...fields,
-    // Nothing is scored before Phase 09, so there is no flagged count to report.
-    flaggedAccounts: null,
+    // Null until a completed run has scores.
+    flaggedAccounts: fields.status === 'COMPLETED' ? await countFlagged(db, datasetId) : null,
     ...(fields.status === 'COMPLETED' && summary && { summary }),
     ...(fields.status === 'FAILED' && { errorMessage }),
   };

@@ -1,5 +1,6 @@
 import { createJob, finishJob, loadTransactions, lockDataset, logStart, runningJobs, saveResult } from '../repositories/analysis.js';
 import { findInvestigatorKey } from '../repositories/investigator.js';
+import { saveModelVersion, saveRiskResults, setJobModel } from '../repositories/riskResults.js';
 import { AppError } from '../utils/AppError.js';
 import { AnalysisError, requestAnalysis } from './analysisClient.js';
 
@@ -45,7 +46,13 @@ export async function runAnalysis(db, config, job) {
     if (!transactions.length) throw new AnalysisError('The dataset has no stored transactions.');
     const result = await requestAnalysis(config, job.datasetId, transactions);
     await inTransaction(db, async (client) => {
-      if (await finishJob(client, job.id, job.datasetKey, 'COMPLETED')) await saveResult(client, job.id, result);
+      if (!await finishJob(client, job.id, job.datasetKey, 'COMPLETED')) return;
+      await saveResult(client, job.id, result);
+      if (result.model.status !== 'SCORED') return;
+      const modelKey = await saveModelVersion(client, result.model);
+      if (!modelKey) throw new AnalysisError('This model version name was already used. Train a model with a new version.');
+      await setJobModel(client, job.id, modelKey);
+      await saveRiskResults(client, job.id, job.datasetKey, result.accounts);
     });
   } catch (err) {
     console.error(`Analysis of ${job.datasetId} failed:`, err);

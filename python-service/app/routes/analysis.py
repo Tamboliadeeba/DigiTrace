@@ -22,5 +22,5 @@ async def analyze_route(request: Request):
         body.extend(chunk)
         if len(body) > settings.max_body_bytes:
             return error(413, "The request is too large.")
-    status, result = await run_in_threadpool(analyze, bytes(body))
+    status, result = await run_in_threadpool(analyze, bytes(body), request.app.state.model)
     return JSONResponse(result, status_code=status)

@@ -41,8 +41,8 @@ Paths are under `/api` except the internal one. All except register and login ne
 | GET /dashboard | User or investigator | user `{totalComplaints,open,resolved}`; investigator `{openCases,newComplaints,highRiskAccounts}` | |
 | GET /notifications | Logged in, own (polled every 10 s) | `{notifications:[{id,message,read}]}` | |
 | PATCH /notifications/:id | Owner; `{read}` | `{id,read}` | 404 |
-| GET /model/metrics | Investigator | `{version,precision,recall,lastTrainedAt}` | |
-| POST /internal/analyze ✅ (no scores yet) | Node → Python only | `{accounts:[{accountId,riskScore,riskLevel,reasons}]}` | 400, 500 |
+| GET /model/metrics ✅ | Investigator | `{version,precision,recall,lastTrainedAt}` | |
+| POST /internal/analyze ✅ | Node → Python only | `{accounts:[{accountId,riskScore,riskLevel,reasons}]}` | 400, 500 |
 
 Values: complaint `SUBMITTED, UNDER_REVIEW, RESOLVED, REJECTED`; case `OPEN, CLOSED`;
 risk `LOW 0-39, MEDIUM 40-69, HIGH 70-100`; amounts in rupees; times ISO 8601.
@@ -228,3 +228,15 @@ The job runs inside the Node server. At startup, jobs still PROCESSING are marke
 **Interim contract change (add to Contract v1):** `riskScore` and `riskLevel` are `null` and `reasons` is empty until Phase 09. The response also carries `datasetId`, `analysisType`, `summary`, `activity` and `accounts[].summary`. See `python-service/README.md`.
 
 Database: migration 008 adds `analysis_results`. Nothing is written to `account_risk_results`.
+
+## 14. Risk scoring (Phase 09)
+
+`GET /model/metrics` (investigator; 401, 403) returns `{version,precision,recall,lastTrainedAt,evaluationData}`. It shows the most recently trained model that has completed an analysis; all null before that.
+
+`GET /datasets/:datasetId` now gives `flaggedAccounts` (score 40 or more) for a completed, scored run, otherwise null.
+
+Additions to Contract v1: `evaluationData`; `/internal/analyze` also returns `model`, and per account `ruleFindings` and `features`; `riskScore` and `riskLevel` are null without a model or for accounts with one transaction.
+
+Results are saved in `account_risk_results` and `risk_explanations` (rule findings have a `rule_code`). No migration. The `/datasets/:datasetId/accounts` endpoints are not built yet.
+
+This replaces the interim rule in section 13. Details: `python-service/README.md`.

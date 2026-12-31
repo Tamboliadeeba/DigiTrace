@@ -1,6 +1,6 @@
 # DigiTrace Backend
 
-Node.js and Express API for DigiTrace. **Phases 01-08:** authentication, complaints, evidence, investigator review, dataset upload and preliminary analysis.
+Node.js and Express API for DigiTrace. **Phases 01-09:** authentication, complaints, evidence, investigator review, dataset upload and risk scoring.
 
 ## Technology
 Node.js 20.19+ (ES modules), Express, dotenv, cors, helmet, morgan, PostgreSQL (pg), bcryptjs, jsonwebtoken, express-rate-limit. Tests use Node's built-in runner.

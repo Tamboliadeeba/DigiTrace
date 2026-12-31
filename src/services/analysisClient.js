@@ -6,15 +6,39 @@ export class AnalysisError extends Error {}
 const invalid = () => new AnalysisError('The analysis service returned an invalid response.');
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
+const isRatio = (value) => value === null || (typeof value === 'number' && value >= 0 && value <= 1);
+const levelOf = (score) => (score >= 70 ? 'HIGH' : score >= 40 ? 'MEDIUM' : 'LOW');
+
+function checkModel(model) {
+  if (!isObject(model)) return false;
+  if (model.status === 'UNAVAILABLE') return true;
+  const { metrics } = model;
+  return model.status === 'SCORED' && typeof model.version === 'string' && /^[A-Za-z0-9._-]{1,50}$/.test(model.version)
+    && !Number.isNaN(Date.parse(model.trainedAt))
+    && (metrics === null || (isObject(metrics) && isRatio(metrics.precision) && isRatio(metrics.recall)
+      && !Number.isNaN(Date.parse(metrics.evaluatedAt))));
+}
+
+// A score is either absent, or a whole number with the matching level from an available model.
+function checkScore({ riskScore, riskLevel }, scored) {
+  if (riskScore === null) return riskLevel === null;
+  return scored && Number.isInteger(riskScore) && riskScore >= 0 && riskScore <= 100 && riskLevel === levelOf(riskScore);
+}
+
 function check(result, datasetId, transactions) {
   const expected = new Set(transactions.flatMap((t) => [t.from_account, t.to_account]));
   if (!isObject(result) || result.datasetId !== datasetId || !isObject(result.summary) || !isObject(result.activity)
       || !Array.isArray(result.accounts) || result.accounts.length !== expected.size
-      || result.summary.totalTransactions !== transactions.length) throw invalid();
+      || result.summary.totalTransactions !== transactions.length || !checkModel(result.model)) throw invalid();
   for (const account of result.accounts) {
-    // delete() also catches an account listed twice. Scores must be empty until Phase 09.
+    // delete() also catches an account listed twice.
     if (!isObject(account) || !expected.delete(account.accountId) || !isObject(account.summary)
-        || account.riskScore !== null || account.riskLevel !== null || !Array.isArray(account.reasons)) throw invalid();
+        || !checkScore(account, result.model.status === 'SCORED')
+        || !Array.isArray(account.reasons) || !account.reasons.every((r) => typeof r === 'string' && r.trim())
+        || !Array.isArray(account.ruleFindings)
+        || !account.ruleFindings.every((f) => isObject(f) && typeof f.code === 'string' && typeof f.reason === 'string' && f.reason.trim())) {
+      throw invalid();
+    }
   }
   return result;
 }

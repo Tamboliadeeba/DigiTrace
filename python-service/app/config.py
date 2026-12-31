@@ -17,6 +17,12 @@ class Settings:
     host: str = "127.0.0.1"
     port: int = 8000
     max_body_bytes: int = 100 * 1024 * 1024
+    model_dir: str = ""
+    model_version: str | None = None
+
+
+def model_dir(env=os.environ):
+    return env.get("MODEL_DIR") or str(Path(__file__).resolve().parents[1] / "models")
 
 
 def load_settings(env=os.environ):
@@ -27,5 +33,7 @@ def load_settings(env=os.environ):
         secret=secret,
         host=env.get("HOST") or "127.0.0.1",
         port=int(env.get("PORT") or 8000),
+        model_dir=model_dir(env),
+        model_version=env.get("MODEL_VERSION") or None,
         max_body_bytes=int(env.get("MAX_BODY_BYTES") or 100 * 1024 * 1024),
     )
