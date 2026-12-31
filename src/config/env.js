@@ -45,7 +45,15 @@ export function loadConfig(source = process.env) {
     throw new Error(`ALLOWED_EVIDENCE_TYPES can only contain: ${EVIDENCE_TYPES.join(', ')}`);
   }
 
+  // Uploaded transaction datasets, kept apart from evidence.
+  const datasetDir = resolve(fileURLToPath(new URL('../../', import.meta.url)), source.DATASET_STORAGE_PATH || 'storage/datasets');
+  const maxDatasetBytes = Number(source.MAX_DATASET_FILE_SIZE || 10 * 1024 * 1024);
+  if (!Number.isInteger(maxDatasetBytes) || maxDatasetBytes < 1 || maxDatasetBytes > 50 * 1024 * 1024) {
+    throw new Error('MAX_DATASET_FILE_SIZE must be a number of bytes from 1 to 52428800');
+  }
+
   return Object.freeze({
+    datasetDir, maxDatasetBytes,
     evidenceDir, maxEvidenceBytes, allowedEvidenceTypes,
     nodeEnv, port, frontendOrigins, apiPrefix,
     databaseUrl, jwtSecret, jwtExpiresIn,

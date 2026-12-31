@@ -1,6 +1,6 @@
 # DigiTrace Backend
 
-Node.js and Express API for DigiTrace. **Phases 01-06:** authentication, complaints, evidence and investigator review.
+Node.js and Express API for DigiTrace. **Phases 01-07:** authentication, complaints, evidence, investigator review and dataset upload.
 
 ## Technology
 Node.js 20.19+ (ES modules), Express, dotenv, cors, helmet, morgan, PostgreSQL (pg), bcryptjs, jsonwebtoken, express-rate-limit. Tests use Node's built-in runner.
@@ -159,3 +159,20 @@ Log in with `{"investigatorId":"INV001","password":"..."}`, then send that token
 Rules, responses and errors are in `API_IMPLEMENTATION_PLAN.md`, section 11. No new migration is needed.
 
 - **Tests:** `npm test` includes `tests/investigator.test.js` (needs `TEST_DATABASE_URL`). These database tests have not been run yet.
+
+## Datasets (Phase 07)
+
+Save this as `sample.csv`:
+
+    transaction_id,from_account,to_account,amount,timestamp
+    TXN001,ACC_A,ACC_B,20000,2026-12-20T10:30:00+05:30
+    TXN002,ACC_B,ACC_C,15000,2026-12-20T10:35:00+05:30
+
+Then, with an investigator token:
+
+    curl -X POST http://localhost:5000/api/datasets -H "Authorization: Bearer $TOKEN" -F "file=@sample.csv;type=text/csv"
+    curl http://localhost:5000/api/datasets/DS001 -H "Authorization: Bearer $TOKEN"
+
+Rules and errors are in `API_IMPLEMENTATION_PLAN.md`, section 12. Back up `storage/datasets/` with the database.
+
+- **Tests:** `node --test tests/csv.test.js` needs no database. `tests/datasets.test.js` needs `TEST_DATABASE_URL` and has not been run yet.

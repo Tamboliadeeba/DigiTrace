@@ -28,9 +28,9 @@ Paths are under `/api` except the internal one. All except register and login ne
 | POST /complaints/:complaintId/evidence ✅ | Owner; multipart `file`, PNG/JPG/PDF, 5 MB | 201 `{evidenceId,fileName}` | 400, 404, 413 |
 | GET /investigator/complaints?status= ✅ | Investigator | `{complaints:[{complaintId,userName,amount,status}]}` | |
 | PATCH /investigator/complaints/:complaintId ✅ | Investigator; `{status,remark}`; notifies user | `{complaintId,status}` | 400, 404 |
-| POST /datasets | Investigator; multipart CSV | 201 `{datasetId,rows}` | 400 |
+| POST /datasets ✅ | Investigator; multipart CSV | 201 `{datasetId,rows}` | 400 |
 | POST /datasets/:datasetId/analyze | Investigator | 202 `{datasetId,status:"PROCESSING"}` | 404, 409 |
-| GET /datasets/:datasetId | Investigator | `{datasetId,status,flaggedAccounts}` | 404 |
+| GET /datasets/:datasetId ✅ | Investigator | `{datasetId,status,flaggedAccounts}` | 404 |
 | GET /datasets/:datasetId/accounts?risk= | Investigator | `{accounts:[{accountId,riskScore,riskLevel}]}` | 404 |
 | GET /datasets/:datasetId/accounts/:accountId | Investigator | adds `totalIn,totalOut,reasons` | 404 |
 | GET /datasets/:datasetId/graph | Investigator | `{nodes:[{id,riskLevel}],edges:[{id,source,target,amount,timestamp}]}` | 404 |
@@ -108,8 +108,8 @@ This is a proposal; replace it with your own 16-phase roadmap where they differ.
 | 04 | User complaints |
 | 05 | Evidence upload and delete |
 | 06 | Investigator complaint review |
-| 07 | Notifications and dashboard |
-| 08 | Dataset upload and CSV validation |
+| 07 | Dataset upload and CSV validation |
+| 08 | Notifications and dashboard (moved) |
 | 09 | Python service and analysis job |
 | 10 | Behaviour features, ML scoring, business rules, explanations |
 | 11 | Account results and network graph |
@@ -187,3 +187,29 @@ Rules:
 Differences from the Contract: the extra response fields and the SUBMITTED rule above.
 
 Not available yet: reading notifications (Phase 07) and opening evidence files.
+
+## 12. Dataset APIs (Phase 07, implemented, database tests not yet run)
+
+Role `investigator`. Any investigator can read any dataset.
+
+| Endpoint | Request | Success | Errors |
+|---|---|---|---|
+| POST /datasets | multipart, one `file` | 201 `{datasetId,rows}` | 400, 401, 403, 413, 415, 500 |
+| GET /datasets/:datasetId | none | 200 `{datasetId,status,rows,fileName,uploadedAt,uploadedBy,flaggedAccounts}` | 401, 403, 404, 500 |
+
+Example response: `{"datasetId":"DS001","status":"UPLOADED","rows":3,"fileName":"data.csv","uploadedAt":"2026-12-31T10:00:00.000Z","uploadedBy":"INV001","flaggedAccounts":null}`
+
+Example error: `{"success":false,"message":"Row 2: amount is missing","error":"Row 2: amount is missing","code":"INVALID_DATASET"}`
+
+CSV rules:
+- UTF-8, comma-separated, name ending `.csv`. Quoted values are supported.
+- Required columns (any order, any letter case): `transaction_id, from_account, to_account, amount, timestamp`. Optional `type`: UPI, IMPS, NEFT, RTGS. Other columns are ignored.
+- IDs: up to 100 characters, starting with a letter or number, then letters, numbers or `. _ @ : / -`. `transaction_id` is unique within the file.
+- `amount`: above 0, up to 12 digits and 2 decimals, no commas or symbols.
+- `timestamp`: ISO 8601 with a zone, such as `2026-12-20T10:30:00+05:30`.
+- Empty rows between records are rejected; blank lines at the end are ignored.
+- One bad row rejects the whole file. Up to 5 problems are reported.
+
+Storage: `DATASET_STORAGE_PATH` (default `storage/datasets`), random file names, not served over HTTP. Size limit `MAX_DATASET_FILE_SIZE` (default 10 MB, at most 50 MB). The rows are also saved in `accounts` and `transactions`. No migration is needed.
+
+Differences from the Contract: 413 and 415 errors; extra GET fields; status `UPLOADED` before analysis; `flaggedAccounts` is `null` until analysis exists.

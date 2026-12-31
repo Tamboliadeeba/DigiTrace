@@ -11,7 +11,7 @@ const TYPES = [
 ];
 
 // For display only. The file on disk gets a generated name.
-function displayName(original) {
+export function displayName(original) {
   const name = String(original ?? '').split(/[/\\]/).pop().replace(/[\p{Cc}\p{Cf}<>:"|?*]/gu, '').trim();
   const ext = extname(name);
   return name.length <= 255 ? name : name.slice(0, 255 - ext.length) + ext;
