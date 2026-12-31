@@ -1,9 +1,0 @@
-feat: add PDF investigation report generation (Phase 12)
-
-- Add investigator-only GET /api/cases/:caseId/report
-- Add internal Python endpoint POST /internal/report using ReportLab
-- Include case, complaint, dataset, transaction, risk, network and history data
-- Draw a static network diagram and number every page
-- Refuse reports when required analysis is missing
-- Generate on demand; no reports stored, no database changes
-- Add frontend download helper, tests and documentation
