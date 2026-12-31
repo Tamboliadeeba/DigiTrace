@@ -1,10 +1,8 @@
-feat: add account relationship analysis and network graph (Phase 10)
+feat: add case management and investigation history (Phase 11)
 
-- Build directed NetworkX MultiDiGraph (one edge per transaction)
-- Calculate account connectivity, activity, component and centrality metrics
-- Include Phase 09 risk scores and levels on account nodes
-- Add explainable network indicators (observations, not risk scores)
-- Add investigator-only GET /api/datasets/:datasetId/graph with filters
-- Add internal Python endpoint POST /internal/graph
-- Add Python and Node end-to-end tests and documentation
-- No database migrations; graph is generated on request
+- Add cases and case_history tables with constraints and indexes
+- Add investigator-only POST, GET (list and detail) and PATCH /api/cases
+- Link each case to a complaint and a dataset; refuse duplicates
+- Save case changes and history entries in one transaction
+- Make case history append-only with database triggers
+- Add PostgreSQL integration tests and documentation
