@@ -23,9 +23,15 @@ export function loadConfig(source = process.env) {
   const apiPrefix = (source.API_PREFIX || '/api').replace(/\/+$/, '');
   if (!apiPrefix.startsWith('/')) throw new Error('API_PREFIX must start with "/"');
 
+  const databaseUrl = source.DATABASE_URL;
+  if (!databaseUrl) throw new Error('DATABASE_URL is required');
+  const jwtSecret = source.JWT_SECRET || '';
+  if (jwtSecret.length < 32) throw new Error('JWT_SECRET is required and must be at least 32 characters');
+  const jwtExpiresIn = source.JWT_EXPIRES_IN || '1d';
+  if (!/^[1-9]\d*[smhd]$/.test(jwtExpiresIn)) throw new Error('JWT_EXPIRES_IN must look like 30m, 12h or 1d');
+
   return Object.freeze({
     nodeEnv, port, frontendOrigins, apiPrefix,
-    databaseUrl: source.DATABASE_URL || null, // Phase 03
-    jwtSecret: source.JWT_SECRET || null,     // Phase 02
+    databaseUrl, jwtSecret, jwtExpiresIn,
   });
 }

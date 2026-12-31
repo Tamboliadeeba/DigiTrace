@@ -13,7 +13,8 @@ async function start(app) {
   await new Promise((resolve) => server.once('listening', resolve));
   return `http://127.0.0.1:${server.address().port}`;
 }
-const config = loadConfig({ NODE_ENV: 'test' });
+const required = { DATABASE_URL: 'postgresql://unused', JWT_SECRET: 'x'.repeat(32) };
+const config = loadConfig({ ...required, NODE_ENV: 'test' });
 
 test('health check returns the agreed structure', async () => {
   const res = await fetch(`${await start(createApp(config))}/api/health`);
@@ -29,7 +30,7 @@ test('health check returns the agreed structure', async () => {
 test('unknown route gives a structured 404', async () => {
   const res = await fetch(`${await start(createApp(config))}/api/nope`);
   assert.equal(res.status, 404);
-  assert.deepEqual(await res.json(), { success: false, message: 'Route not found', error: { code: 'NOT_FOUND' } });
+  assert.deepEqual(await res.json(), { success: false, message: 'Route not found', error: 'Route not found', code: 'NOT_FOUND' });
 });
 
 test('errors are handled without leaking details', async (t) => {
@@ -49,7 +50,7 @@ test('errors are handled without leaking details', async (t) => {
 
   const bad = await fetch(`${base}/api/echo`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{bad' });
   assert.equal(bad.status, 400);
-  assert.equal((await bad.json()).error.code, 'INVALID_JSON');
+  assert.equal((await bad.json()).code, 'INVALID_JSON');
 
   const form = await fetch(`${base}/api/echo`, { method: 'POST', body: new URLSearchParams({ a: '1' }) });
   assert.deepEqual(await form.json(), { a: '1' });
@@ -65,8 +66,11 @@ test('CORS allows only the configured frontend', async () => {
 });
 
 test('invalid configuration is rejected', () => {
-  assert.throws(() => loadConfig({ PORT: 'abc' }), /PORT/);
-  assert.throws(() => loadConfig({ NODE_ENV: 'prod' }), /NODE_ENV/);
-  assert.throws(() => loadConfig({ FRONTEND_URL: '*' }), /FRONTEND_URL/);
-  assert.equal(loadConfig({}).port, 5000);
+  assert.throws(() => loadConfig({ ...required, PORT: 'abc' }), /PORT/);
+  assert.throws(() => loadConfig({ ...required, NODE_ENV: 'prod' }), /NODE_ENV/);
+  assert.throws(() => loadConfig({ ...required, FRONTEND_URL: '*' }), /FRONTEND_URL/);
+  assert.equal(loadConfig(required).port, 5000);
+  assert.throws(() => loadConfig({}), /DATABASE_URL/);
+  assert.throws(() => loadConfig({ ...required, JWT_SECRET: 'short' }), /JWT_SECRET/);
+  assert.throws(() => loadConfig({ ...required, JWT_EXPIRES_IN: '60' }), /JWT_EXPIRES_IN/);
 });

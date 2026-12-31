@@ -7,7 +7,7 @@ import { notFound } from './middleware/notFound.js';
 import { errorHandler } from './middleware/errorHandler.js';
 
 // `routes` can be replaced in tests.
-export function createApp(config, { routes = apiRoutes(config) } = {}) {
+export function createApp(config, { db, routes = apiRoutes(config, db) } = {}) {
   const app = express();
 
   app.use(helmet());

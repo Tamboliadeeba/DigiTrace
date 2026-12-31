@@ -1,9 +1,9 @@
 # DigiTrace Backend
 
-Node.js and Express API for DigiTrace. **Phase 01: foundation only.** The only endpoint is the health check.
+Node.js and Express API for DigiTrace. **Phases 01-02:** foundation and authentication. Endpoints: health, register and login.
 
 ## Technology
-Node.js 20.19+ (ES modules), Express, dotenv, cors, helmet, morgan. Tests use Node's built-in runner.
+Node.js 20.19+ (ES modules), Express, dotenv, cors, helmet, morgan, PostgreSQL (pg), bcryptjs, jsonwebtoken, express-rate-limit. Tests use Node's built-in runner.
 
 ## Architecture
 `server.js` starts the server. `src/app.js` builds the Express app. A request goes through
@@ -17,28 +17,90 @@ New features follow: route → middleware/validator → controller → service �
     │   ├── config/       environment loading and validation
     │   ├── controllers/  request handlers
     │   ├── routes/       URL mapping
-    │   ├── middleware/   404 and error handling
-    │   ├── services/     business logic (later)
-    │   ├── validators/   input validation (later)
-    │   ├── database/     PostgreSQL (Phase 03)
+    │   ├── middleware/   404, errors, authentication, roles
+    │   ├── services/     business logic
+    │   ├── validators/   input validation
+    │   ├── database/     pool, migration runner, migrations/
+    │   ├── repositories/ SQL queries
     │   └── utils/        response helpers, AppError
+    ├── scripts/          migrate, create-investigator
     └── tests/
 
-## Setup and run
-From the repository root:
+## Setup
+Needs Node.js 20.19+ and PostgreSQL 12+.
 
-    cd backend
-    npm install
-    cp .env.example .env     # Windows: copy .env.example .env
-    npm run dev              # restarts on file changes
-    npm start                # production start
+1. Create two databases (in `psql` as an administrator; choose your own password):
+
+       CREATE ROLE digitrace LOGIN PASSWORD 'choose-a-password';
+       CREATE DATABASE digitrace OWNER digitrace;
+       CREATE DATABASE digitrace_test OWNER digitrace;
+
+2. Install and configure:
+
+       cd backend
+       npm install
+       cp .env.example .env     # Windows: copy .env.example .env
+
+3. Fill in `.env`, then create the tables and an investigator:
+
+       npm run migrate
+       npm run create-investigator
+       npm run dev              # or: npm start
+
+### Environment
+| Variable | Meaning |
+|---|---|
+| DATABASE_URL | Required. URL-encode special characters in the password (`@` is `%40`) |
+| JWT_SECRET | Required, 32+ random characters. Changing it logs everyone out |
+| JWT_EXPIRES_IN | Token lifetime such as `30m`, `12h`, `1d` (default) |
+| FRONTEND_URL, PORT, NODE_ENV, API_PREFIX | As in `.env.example` |
+| TEST_DATABASE_URL | Database for tests |
+
+## Authentication
+| Endpoint | Body | Success |
+|---|---|---|
+| POST /api/auth/register | `{name,email,password}` | 201 `{userId}` |
+| POST /api/auth/login (user) | `{email,password}` | 200 `{token,role,name}` |
+| POST /api/auth/login (investigator) | `{investigatorId,password}` | 200 `{token,role,name}` |
+
+- Registration only creates users. Extra fields such as `role` are ignored.
+- Emails are stored in lowercase, investigator IDs in uppercase.
+- Passwords: 8-72 characters with a letter and a number, stored as bcrypt hashes (cost 12).
+- Login is blocked for 15 minutes after 10 failures from one address. The count is kept in memory.
+  Behind a reverse proxy, Express `trust proxy` must be configured or all clients share one limit.
+- Tokens are HS256 JWTs carrying the account ID (`sub`), `role`, `iat` and `exp`. They cannot be
+  revoked before they expire, and logout only removes the token from the browser.
+
+### Protecting a route
+    router.get('/cases', requireAuth(config), requireRole('investigator'), handler);
+
+`requireAuth` returns 401 for a missing, invalid or expired token and sets `req.user = { id, role }`.
+`requireRole` returns 403 for the wrong role. Both are in `src/middleware/authMiddleware.js`.
+
+### Investigator accounts
+`npm run create-investigator` asks for ID, name and password. The password is hidden at the prompt
+and is never a command argument. There is no HTTP route for this. Run it on a trusted machine that
+can reach the database.
+
+## Migrations
+`npm run migrate` applies new files from `src/database/migrations/` once. Add `002_*.sql` for later
+changes; never edit an applied file. Nothing is dropped.
+
+## Errors
+    { "success": false, "message": "text", "error": "text", "code": "CODE" }
+
+`error` is text, as the API Contract and frontend require.
+
+## Tests
     npm test
 
-For production set `NODE_ENV=production` and `FRONTEND_URL` to the deployed frontend.
+Database tests run only when `TEST_DATABASE_URL` is set (otherwise they are **skipped**). They work in a
+temporary schema and remove only that.
 
-The frontend runs separately, from the repository root: `npm install`, then `npm run dev`.
-
-**Keep `VITE_USE_MOCK=true` for now.** Turning it off makes every page call endpoints that are not built yet.
+## Frontend
+From the repository root: `npm install`, `npm run dev`. To use this backend for login and
+registration, set `VITE_USE_MOCK=false` in the root `.env`. Pages after login will show
+"Route not found" until their endpoints are built, so switch back to `true` to see the full demo.
 
 ## Health check
 `GET http://localhost:5000/api/health` (public)

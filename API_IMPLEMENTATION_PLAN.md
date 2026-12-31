@@ -1,23 +1,18 @@
 # DigiTrace API Implementation Plan
 
 Sources: API Contract Draft v1 ("Contract"), Features and Flow Charts ("Features"), and the repository
-(`src/api/*`, `src/pages`, `BACKEND_NOTES.md`). Status: only `GET /api/health` is built.
+(`src/api/*`, `src/pages`, `BACKEND_NOTES.md`). Status: health, register and login are implemented and tested (Phase 02).
 
-## 1. Decisions needed before Phase 02
+## 1. Compatibility decisions (applied in Phase 02)
+- **Errors:** `{success:false, message, error:"text", code}`. `error` is text for the Contract and
+  `src/api/client.js`. This replaces Phase 01's `error: {code}`.
+- **Success:** business endpoints return the Contract's bare shapes. Only `/health` uses `{success,message,data}`.
+- **Database:** only `users` and `investigators` exist. Phase 03 adds tables with new migrations.
 
-**D1. Error format (breaks the UI if ignored).** The Contract says `{ "error": "text" }`. The Phase 01
-convention is `{ "success": false, "message": "text", "error": { "code": "X" } }`.
-`src/api/client.js` does `data?.error` and expects a string, so the new format would show `[object Object]`.
-Recommendation: for business endpoints send `{ "error": "text", "code": "X" }`, which fits the Contract.
-
-**D2. Success format.** The Contract returns bare objects (`{ token, role, name }`). The Phase 01
-convention nests them in `data`. The client returns the whole JSON body, so wrapping breaks every page.
-Recommendation: use Contract shapes for business endpoints and keep the wrapper for `/health` only.
-
-**D3. Phase order.** JWT login is planned for Phase 02 but PostgreSQL for Phase 03. Registration and login
-need stored users. Recommendation: move database setup and the users table before authentication.
-
-The current health, 404 and error handlers follow the Phase 01 convention. No frontend file was changed.
+Differences to add to the Contract:
+- Password rule: 8-72 characters with a letter and a number. The frontend only checks for 8, so it shows the server's message.
+- Login returns 429 after 10 failed attempts.
+- Sending both `email` and `investigatorId` returns 400.
 
 ## 2. Contract v1 endpoints
 Paths are under `/api` except the internal one. All except register and login need
@@ -25,8 +20,8 @@ Paths are under `/api` except the internal one. All except register and login ne
 
 | Method and path | Who | Success | Other errors |
 |---|---|---|---|
-| POST /auth/register | Public, creates `user` only | 201 `{userId}` | 400, 409 |
-| POST /auth/login | Public; `email` or `investigatorId`, plus `password` | 200 `{token, role, name}` | 400, 401 |
+| POST /auth/register ✅ | Public, creates `user` only | 201 `{userId}` | 400, 409 |
+| POST /auth/login ✅ | Public; `email` or `investigatorId`, plus `password` | 200 `{token, role, name}` | 400, 401 |
 | POST /complaints | User | 201 `{complaintId, status}` | 400 |
 | GET /complaints | User, own only | `{complaints:[{complaintId,title,amount,status}]}` | |
 | GET /complaints/:complaintId | Owner or investigator | detail with `evidence` | 404 |
@@ -108,8 +103,8 @@ This is a proposal; replace it with your own 16-phase roadmap where they differ.
 | Phase | Work |
 |---|---|
 | 01 | Foundation, health check (done) |
-| 02 | Register, login, JWT, password hashing, role checks, login rate limit (see D3) |
-| 03 | PostgreSQL, schema, migrations |
+| 02 | Register, login, JWT, password hashing, role checks, login rate limit, account tables (done) |
+| 03 | Remaining schema and migrations |
 | 04 | User complaints |
 | 05 | Evidence upload and delete |
 | 06 | Investigator complaint review |

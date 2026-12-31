@@ -3,5 +3,5 @@ export function sendSuccess(res, { status = 200, message = 'Operation completed 
 }
 
 export function sendError(res, { status = 500, message = 'An error occurred', code = 'INTERNAL_ERROR' } = {}) {
-  return res.status(status).json({ success: false, message, error: { code } });
+  return res.status(status).json({ success: false, message, error: message, code });
 }
