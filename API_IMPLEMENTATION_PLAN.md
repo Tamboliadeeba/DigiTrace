@@ -26,8 +26,8 @@ Paths are under `/api` except the internal one. All except register and login ne
 | GET /complaints ✅ | User, own only | `{complaints:[{complaintId,title,amount,status}]}` | |
 | GET /complaints/:complaintId ✅ | Owner or investigator | detail with `evidence` | 404 |
 | POST /complaints/:complaintId/evidence ✅ | Owner; multipart `file`, PNG/JPG/PDF, 5 MB | 201 `{evidenceId,fileName}` | 400, 404, 413 |
-| GET /investigator/complaints?status= | Investigator | `{complaints:[{complaintId,userName,amount,status}]}` | |
-| PATCH /investigator/complaints/:complaintId | Investigator; `{status,remark}`; notifies user | `{complaintId,status}` | 400, 404 |
+| GET /investigator/complaints?status= ✅ | Investigator | `{complaints:[{complaintId,userName,amount,status}]}` | |
+| PATCH /investigator/complaints/:complaintId ✅ | Investigator; `{status,remark}`; notifies user | `{complaintId,status}` | 400, 404 |
 | POST /datasets | Investigator; multipart CSV | 201 `{datasetId,rows}` | 400 |
 | POST /datasets/:datasetId/analyze | Investigator | 202 `{datasetId,status:"PROCESSING"}` | 404, 409 |
 | GET /datasets/:datasetId | Investigator | `{datasetId,status,flaggedAccounts}` | 404 |
@@ -162,3 +162,28 @@ Role `user`, own complaint only.
 Differences from the Contract: DELETE is not in it (the frontend uses it); 409 when evidence is locked; extra response fields; `fileType` also appears in complaint details.
 
 No download endpoint: the frontend only lists evidence. Investigators can see file details but cannot open files yet; this is needed for investigator review.
+
+## 11. Investigator review APIs (Phase 06, implemented, database tests not yet run)
+
+Role `investigator`. Errors are `{success:false, message, error, code}`.
+
+| Endpoint | Request | Success | Errors |
+|---|---|---|---|
+| GET /investigator/complaints | optional `status` query | 200 `{complaints:[{complaintId,userName,title,amount,status,category,incidentDate,remark,createdAt,updatedAt,evidence:[{evidenceId,fileName}]}]}` newest first | 400, 401, 403, 500 |
+| PATCH /investigator/complaints/:complaintId | `{status, remark?}` | 200 `{complaintId,status,remark,updatedAt}` | 400, 401, 403, 404, 500 |
+
+Details use the existing `GET /complaints/:complaintId`.
+
+Request: `{"status":"UNDER_REVIEW","remark":"Checking transaction details."}`
+
+Response: `{"complaintId":"CMP001","status":"UNDER_REVIEW","remark":"Checking transaction details.","updatedAt":"2026-12-31T10:00:00.000Z"}`
+
+Rules:
+- `remark` is optional, up to 2000 characters. Leaving it out keeps the saved one. The complaint owner can see it.
+- A reviewed complaint cannot go back to SUBMITTED (400), because that would let the owner delete evidence again.
+- A change writes a `COMPLAINT_REVIEWED` audit entry and a notification for the owner in one transaction. A repeated request writes nothing.
+- The first investigator to act is stored as the assigned investigator.
+
+Differences from the Contract: the extra response fields and the SUBMITTED rule above.
+
+Not available yet: reading notifications (Phase 07) and opening evidence files.
