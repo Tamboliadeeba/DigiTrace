@@ -57,6 +57,12 @@ export async function addDataset(db, storage, { investigatorId, tempPath, fileNa
 export async function datasetDetails(db, datasetId) {
   const dataset = /^DS\d{3,19}$/.test(datasetId) && await findDataset(db, datasetId);
   if (!dataset) throw new AppError(404, 'NOT_FOUND', 'Dataset not found.');
-  // No analysis exists yet, so there is no flagged count to report.
-  return { ...dataset, flaggedAccounts: null };
+  const { errorMessage, summary, ...fields } = dataset;
+  return {
+    ...fields,
+    // Nothing is scored before Phase 09, so there is no flagged count to report.
+    flaggedAccounts: null,
+    ...(fields.status === 'COMPLETED' && summary && { summary }),
+    ...(fields.status === 'FAILED' && { errorMessage }),
+  };
 }

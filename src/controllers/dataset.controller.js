@@ -1,4 +1,5 @@
 import { unlink } from 'node:fs/promises';
+import { startAnalysis } from '../services/analysis.js';
 import * as service from '../services/datasets.js';
 import { AppError } from '../utils/AppError.js';
 import { displayName } from '../validators/evidence.js';
@@ -13,6 +14,10 @@ export const upload = (db, storage) => async (req, res) => {
     // Already moved after a successful upload.
     await unlink(req.file.path).catch((err) => { if (err.code !== 'ENOENT') console.error(err); });
   }
+};
+
+export const analyze = (db, config) => async (req, res) => {
+  res.status(202).json(await startAnalysis(db, config, { investigatorId: req.user.id, datasetId: req.params.datasetId }));
 };
 
 export const details = (db) => async (req, res) => {

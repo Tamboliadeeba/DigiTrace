@@ -24,6 +24,8 @@ export const logUpload = (client, investigatorKey, datasetId, rows) => client.qu
 
 export const findDataset = async (db, datasetId) => (await db.query(
   `SELECT d.dataset_id AS "datasetId", d.status, d.row_count AS rows, d.original_filename AS "fileName",
-          d.uploaded_at AS "uploadedAt", i.investigator_id AS "uploadedBy"
+          d.uploaded_at AS "uploadedAt", i.investigator_id AS "uploadedBy", d.error_message AS "errorMessage",
+          (SELECT r.summary FROM analysis_results r JOIN analysis_jobs j ON j.id = r.analysis_job_id
+           WHERE j.dataset_id = d.id ORDER BY j.id DESC LIMIT 1) AS summary
    FROM datasets d JOIN investigators i ON i.id = d.uploaded_by
    WHERE d.dataset_id = $1`, [datasetId])).rows[0];

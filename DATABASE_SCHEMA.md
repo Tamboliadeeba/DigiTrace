@@ -685,3 +685,15 @@ Constraints and indexes:
 - Keeping `datasets.status` and `analysis_jobs.status` in step, writing case history and writing audit logs are the job of later APIs, inside one transaction.
 - Settings and notification preferences have no API yet; the frontend keeps them in the browser.
 - The API contract lists no endpoint for support, profiles or the case list; the frontend uses them (see `API_IMPLEMENTATION_PLAN.md`).
+
+## analysis_results
+
+Preliminary summaries of one analysis run (migration 008).
+
+| Column | Type | Required | Purpose |
+|---|---|---|---|
+| analysis_job_id | bigint | yes | Primary key, references analysis_jobs |
+| summary | jsonb | yes | Dataset totals |
+| activity | jsonb | yes | Transactions by day and hour |
+| accounts | jsonb | yes | Per-account summaries |
+| created_at | timestamp with time zone | yes | Saved time |

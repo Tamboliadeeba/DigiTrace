@@ -52,7 +52,20 @@ export function loadConfig(source = process.env) {
     throw new Error('MAX_DATASET_FILE_SIZE must be a number of bytes from 1 to 52428800');
   }
 
+  // The Python analysis service. Optional, but both values go together.
+  const analysisUrl = (source.PYTHON_SERVICE_URL || '').trim().replace(/\/+$/, '') || null;
+  const analysisSecret = source.INTERNAL_SERVICE_SECRET || null;
+  if (analysisUrl || analysisSecret) {
+    if (!/^https?:\/\/\S+$/.test(analysisUrl ?? '')) throw new Error('PYTHON_SERVICE_URL must be an http(s) address');
+    if ((analysisSecret ?? '').length < 32) throw new Error('INTERNAL_SERVICE_SECRET must be at least 32 characters');
+  }
+  const analysisTimeoutMs = Number(source.PYTHON_SERVICE_TIMEOUT_MS || 60000);
+  if (!Number.isInteger(analysisTimeoutMs) || analysisTimeoutMs < 100 || analysisTimeoutMs > 300000) {
+    throw new Error('PYTHON_SERVICE_TIMEOUT_MS must be from 100 to 300000');
+  }
+
   return Object.freeze({
+    analysisUrl, analysisSecret, analysisTimeoutMs,
     datasetDir, maxDatasetBytes,
     evidenceDir, maxEvidenceBytes, allowedEvidenceTypes,
     nodeEnv, port, frontendOrigins, apiPrefix,

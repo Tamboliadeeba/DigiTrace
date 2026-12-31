@@ -45,7 +45,7 @@ describe('database schema', { skip: !url && 'TEST_DATABASE_URL is not set' }, ()
   });
 
   test('upgrades a Phase 02 database and keeps its accounts', async () => {
-    assert.equal((await migrate(db)).length, 6);
+    assert.equal((await migrate(db)).length, 7);
     assert.deepEqual(await migrate(db), []);
     assert.deepEqual(await one('SELECT user_id, password_hash, status FROM users WHERE id = $1', [ids.user]),
       { user_id: 'USR001', password_hash: 'hash-a', status: 'ACTIVE' });
@@ -53,10 +53,10 @@ describe('database schema', { skip: !url && 'TEST_DATABASE_URL is not set' }, ()
   });
 
   test('rolls back empty tables one step at a time, then applies again', async () => {
-    for (let i = 0; i < 6; i++) await rollback(db);
+    for (let i = 0; i < 7; i++) await rollback(db);
     await assert.rejects(rollback(db), /never dropped/);
     assert.equal((await one('SELECT count(*)::int AS n FROM users')).n, 2);
-    assert.equal((await migrate(db)).length, 6);
+    assert.equal((await migrate(db)).length, 7);
   });
 
   test('complaints and evidence', async () => {
@@ -129,6 +129,7 @@ describe('database schema', { skip: !url && 'TEST_DATABASE_URL is not set' }, ()
   });
 
   test('will not roll back a migration that holds data', async () => {
+    assert.equal(await rollback(db), '008_analysis_results.sql'); // empty here
     await assert.rejects(rollback(db), /contains data/);
   });
 });

@@ -1,6 +1,6 @@
 # DigiTrace Backend
 
-Node.js and Express API for DigiTrace. **Phases 01-07:** authentication, complaints, evidence, investigator review and dataset upload.
+Node.js and Express API for DigiTrace. **Phases 01-08:** authentication, complaints, evidence, investigator review, dataset upload and preliminary analysis.
 
 ## Technology
 Node.js 20.19+ (ES modules), Express, dotenv, cors, helmet, morgan, PostgreSQL (pg), bcryptjs, jsonwebtoken, express-rate-limit. Tests use Node's built-in runner.
@@ -176,3 +176,12 @@ Then, with an investigator token:
 Rules and errors are in `API_IMPLEMENTATION_PLAN.md`, section 12. Back up `storage/datasets/` with the database.
 
 - **Tests:** `node --test tests/csv.test.js` needs no database. `tests/datasets.test.js` needs `TEST_DATABASE_URL` and has not been run yet.
+
+## Analysis (Phase 08)
+
+Set up and start the Python service (`python-service/README.md`), add `PYTHON_SERVICE_URL` and `INTERNAL_SERVICE_SECRET` to `.env`, then:
+
+    npm run migrate
+    npm run dev
+    curl -X POST http://localhost:5000/api/datasets/DS001/analyze -H "Authorization: Bearer $TOKEN"
+    curl http://localhost:5000/api/datasets/DS001 -H "Authorization: Bearer $TOKEN"

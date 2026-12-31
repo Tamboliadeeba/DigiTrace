@@ -29,7 +29,7 @@ Paths are under `/api` except the internal one. All except register and login ne
 | GET /investigator/complaints?status= ✅ | Investigator | `{complaints:[{complaintId,userName,amount,status}]}` | |
 | PATCH /investigator/complaints/:complaintId ✅ | Investigator; `{status,remark}`; notifies user | `{complaintId,status}` | 400, 404 |
 | POST /datasets ✅ | Investigator; multipart CSV | 201 `{datasetId,rows}` | 400 |
-| POST /datasets/:datasetId/analyze | Investigator | 202 `{datasetId,status:"PROCESSING"}` | 404, 409 |
+| POST /datasets/:datasetId/analyze ✅ | Investigator | 202 `{datasetId,status:"PROCESSING"}` | 404, 409 |
 | GET /datasets/:datasetId ✅ | Investigator | `{datasetId,status,flaggedAccounts}` | 404 |
 | GET /datasets/:datasetId/accounts?risk= | Investigator | `{accounts:[{accountId,riskScore,riskLevel}]}` | 404 |
 | GET /datasets/:datasetId/accounts/:accountId | Investigator | adds `totalIn,totalOut,reasons` | 404 |
@@ -42,7 +42,7 @@ Paths are under `/api` except the internal one. All except register and login ne
 | GET /notifications | Logged in, own (polled every 10 s) | `{notifications:[{id,message,read}]}` | |
 | PATCH /notifications/:id | Owner; `{read}` | `{id,read}` | 404 |
 | GET /model/metrics | Investigator | `{version,precision,recall,lastTrainedAt}` | |
-| POST /internal/analyze | Node → Python only | `{accounts:[{accountId,riskScore,riskLevel,reasons}]}` | 400, 500 |
+| POST /internal/analyze ✅ (no scores yet) | Node → Python only | `{accounts:[{accountId,riskScore,riskLevel,reasons}]}` | 400, 500 |
 
 Values: complaint `SUBMITTED, UNDER_REVIEW, RESOLVED, REJECTED`; case `OPEN, CLOSED`;
 risk `LOW 0-39, MEDIUM 40-69, HIGH 70-100`; amounts in rupees; times ISO 8601.
@@ -109,8 +109,9 @@ This is a proposal; replace it with your own 16-phase roadmap where they differ.
 | 05 | Evidence upload and delete |
 | 06 | Investigator complaint review |
 | 07 | Dataset upload and CSV validation |
-| 08 | Notifications and dashboard (moved) |
-| 09 | Python service and analysis job |
+| 09 | ML risk scoring |
+| - | Notifications and dashboard (not yet scheduled) |
+| 08 | Python service and analysis job |
 | 10 | Behaviour features, ML scoring, business rules, explanations |
 | 11 | Account results and network graph |
 | 12 | Cases, case list and audit history |
@@ -213,3 +214,17 @@ CSV rules:
 Storage: `DATASET_STORAGE_PATH` (default `storage/datasets`), random file names, not served over HTTP. Size limit `MAX_DATASET_FILE_SIZE` (default 10 MB, at most 50 MB). The rows are also saved in `accounts` and `transactions`. No migration is needed.
 
 Differences from the Contract: 413 and 415 errors; extra GET fields; status `UPLOADED` before analysis; `flaggedAccounts` is `null` until analysis exists.
+
+## 13. Analysis (Phase 08)
+
+| Endpoint | Success | Errors |
+|---|---|---|
+| POST /datasets/:datasetId/analyze (investigator) | 202 `{datasetId,status:"PROCESSING"}` | 401, 403, 404, 409 already processing, 503 not configured |
+
+States: UPLOADED -> PROCESSING -> COMPLETED or FAILED. COMPLETED and FAILED datasets can be analysed again. GET /datasets/:datasetId adds `summary` when COMPLETED and `errorMessage` when FAILED. `flaggedAccounts` stays `null`.
+
+The job runs inside the Node server. At startup, jobs still PROCESSING are marked FAILED, so run only one server instance.
+
+**Interim contract change (add to Contract v1):** `riskScore` and `riskLevel` are `null` and `reasons` is empty until Phase 09. The response also carries `datasetId`, `analysisType`, `summary`, `activity` and `accounts[].summary`. See `python-service/README.md`.
+
+Database: migration 008 adds `analysis_results`. Nothing is written to `account_risk_results`.

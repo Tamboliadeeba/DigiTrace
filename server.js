@@ -2,12 +2,14 @@ import { createServer } from 'node:http';
 import { loadConfig } from './src/config/env.js';
 import { createApp } from './src/app.js';
 import { createPool } from './src/database/pool.js';
+import { failInterruptedJobs } from './src/services/analysis.js';
 
 try {
   const config = loadConfig();
   const db = createPool(config.databaseUrl);
   // Fail at startup, not on the first login, if the database is unreachable or not migrated.
-  await db.query('SELECT 1 FROM users, investigators LIMIT 1');
+  await db.query('SELECT 1 FROM users, investigators, analysis_results LIMIT 1');
+  await failInterruptedJobs(db);
   const server = createServer(createApp(config, { db }));
 
   server.on('error', (err) => {
