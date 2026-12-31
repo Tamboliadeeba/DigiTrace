@@ -1,8 +1,9 @@
-feat: add case management and investigation history (Phase 11)
+feat: add PDF investigation report generation (Phase 12)
 
-- Add cases and case_history tables with constraints and indexes
-- Add investigator-only POST, GET (list and detail) and PATCH /api/cases
-- Link each case to a complaint and a dataset; refuse duplicates
-- Save case changes and history entries in one transaction
-- Make case history append-only with database triggers
-- Add PostgreSQL integration tests and documentation
+- Add investigator-only GET /api/cases/:caseId/report
+- Add internal Python endpoint POST /internal/report using ReportLab
+- Include case, complaint, dataset, transaction, risk, network and history data
+- Draw a static network diagram and number every page
+- Refuse reports when required analysis is missing
+- Generate on demand; no reports stored, no database changes
+- Add frontend download helper, tests and documentation
