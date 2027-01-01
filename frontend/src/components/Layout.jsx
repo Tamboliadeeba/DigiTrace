@@ -8,7 +8,7 @@ import logo from '../assets/logo.png';
 
 const NAV = {
   user: [['dashboard', 'Dashboard', Home], ['submit', 'Submit Complaint', FilePlus2], ['complaints', 'My Complaints', List], ['evidence', 'Upload Evidence', CloudUpload], ['notifications', 'Notifications', Bell], ['help', 'Help & Support', Headphones]],
-  investigator: [['dashboard', 'Dashboard', Home], ['complaints', 'Complaint Review', Inbox], ['cases', 'Investigation Cases', Folder], ['transactions', 'Transaction Analysis', BarChart3], ['mules', 'Mule Account Detection', Users], ['network', 'Network Visualization', Share2], ['risk', 'Risk Assessment', Gauge], ['risk-alerts', 'Risk Alerts', ShieldAlert], ['rules', 'Fraud Rules', ScrollText], ['model', 'Model Monitoring', Cpu], ['reports', 'Investigation Reports', FileText], ['alerts', 'Alerts & Notifications', Bell]],
+  investigator: [['dashboard', 'Dashboard', Home], ['upload', 'Upload & Score', CloudUpload], ['complaints', 'Complaint Review', Inbox], ['cases', 'Investigation Cases', Folder], ['transactions', 'Transaction Analysis', BarChart3], ['mules', 'Mule Account Detection', Users], ['network', 'Network Visualization', Share2], ['risk', 'Risk Assessment', Gauge], ['risk-alerts', 'Risk Alerts', ShieldAlert], ['rules', 'Fraud Rules', ScrollText], ['model', 'Model Monitoring', Cpu], ['reports', 'Investigation Reports', FileText], ['alerts', 'Alerts & Notifications', Bell]],
 };
 const TITLES = { dashboard: null, submit: 'Submit a Complaint', complaints: null, profile: null };
 
