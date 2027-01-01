@@ -6,20 +6,20 @@ import { useLoad } from '../../../hooks.js';
 import { dateTime, label } from '../../../format.js';
 
 const STATUSES = ['NEW', 'ACKNOWLEDGED', 'UNDER_INVESTIGATION', 'RESOLVED', 'DISMISSED'];
-const SEVERITIES = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'INFO'];
+const SEVERITIES = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'];
 const CATEGORIES = [
   ['HIGH_RISK_ACCOUNT', 'High-risk account'], ['SUSPICIOUS_TRANSACTION', 'Suspicious transaction'],
   ['SUSPICIOUS_NETWORK', 'Suspicious network'], ['ANALYSIS_COMPLETED', 'Analysis completed'],
   ['ANALYSIS_FAILED', 'Analysis failed'], ['ANALYSIS_ISSUE', 'Analysis data issue'],
 ];
 const NEXT = {
-  NEW: ['ACKNOWLEDGED', 'DISMISSED'],
+  NEW: ['ACKNOWLEDGED', 'UNDER_INVESTIGATION', 'RESOLVED', 'DISMISSED'],
   ACKNOWLEDGED: ['UNDER_INVESTIGATION', 'RESOLVED', 'DISMISSED'],
   UNDER_INVESTIGATION: ['RESOLVED', 'DISMISSED'],
 };
 const TONE = {
-  CRITICAL: 'red', HIGH: 'gold', MEDIUM: 'blue', LOW: 'pale', INFO: 'muted',
-  NEW: 'gold', ACKNOWLEDGED: 'pale', UNDER_INVESTIGATION: 'blue', RESOLVED: 'green', DISMISSED: 'muted',
+  CRITICAL: 'critical', HIGH: 'gold', MEDIUM: 'blue', LOW: 'pale', INFO: 'muted',
+  NEW: 'gold', ACKNOWLEDGED: 'pale', UNDER_INVESTIGATION: 'blue', RESOLVED: 'pale', DISMISSED: 'muted',
 };
 const EMPTY = { search: '', status: '', severity: '', category: '' };
 
@@ -100,14 +100,21 @@ export default function AlertsPage({ api }) {
 function AlertDetails({ api, id, onClose, onChange }) {
   const { data: a, error, loading, reload } = useLoad(() => api.get(id), [id]);
   const [remarks, setRemarks] = useState('');
+  const [next, setNext] = useState('');
+  const [saved, setSaved] = useState('');
   const [failed, setFailed] = useState('');
   const [busy, setBusy] = useState(false);
-  const change = async (status) => {
+  const submit = async () => {
+    setSaved('');
+    if (!next) return setFailed('Choose a new status.');
+    if (!remarks.trim()) return setFailed('Enter a remark explaining this update.');
     setBusy(true);
     setFailed('');
     try {
-      await api.setStatus(id, status, remarks);
+      await api.setStatus(id, next, remarks.trim());
+      setSaved(`Status updated to ${label(next)}.`);
       setRemarks('');
+      setNext('');
       reload();
       onChange();
     } catch (e) { setFailed(e.message); }
@@ -116,7 +123,7 @@ function AlertDetails({ api, id, onClose, onChange }) {
 
   return (
     <Modal title={`Alert #${id}`} onClose={onClose}>
-      <Msg error={error || failed} />
+      <Msg error={error} />
       {error && <button className="btn small" onClick={reload}>Retry</button>}
       {loading && !a && <p className="loading">Loading alert…</p>}
       {a && (
@@ -132,16 +139,28 @@ function AlertDetails({ api, id, onClose, onChange }) {
           {a.rules?.length
             ? <ul>{a.rules.map((r) => <li key={r.ruleId}><Tag value={r.severity} /> {r.ruleId} {r.name}: {r.explanation}</li>)}</ul>
             : <p>No fraud rules are recorded for this alert.</p>}
-          <h4>Alert history</h4>
+          {NEXT[a.status] ? (
+            <>
+              <h4>Update status</h4>
+              <div className="filters">
+                <Select value={next} onChange={setNext} aria-label="New status" options={[['', 'Choose new status'], ...NEXT[a.status].map((v) => [v, label(v)])]} />
+              </div>
+              <textarea rows={3} style={{ width: '100%' }} value={remarks} maxLength={1000} onChange={(e) => setRemarks(e.target.value)} aria-label="Remark" placeholder="Remark (required)" />
+              <button className="btn primary" disabled={busy || loading} onClick={submit}>{busy ? 'Updating…' : 'Update status'}</button>
+            </>
+          ) : <p>This alert is closed. Its status can no longer be changed.</p>}
+          <Msg error={failed} ok={saved} />
+          <h4>History (newest first)</h4>
           {a.history?.length
-            ? <ul>{a.history.map((h, i) => <li key={i}>{dateTime(h.at)}: {label(h.action)}{h.newValue && `, ${label(h.newValue)}`}{h.remarks && ` (${h.remarks})`}</li>)}</ul>
+            ? <ol className="timeline">{a.history.map((h) => (
+              <li key={h.id}>
+                <strong>{h.previousValue ? `${label(h.previousValue)} to ${label(h.newValue)}` : 'Alert created'}</strong>
+                <div>{h.investigatorName || h.investigatorId || 'System'}{h.investigatorName && ` (${h.investigatorId})`}, {dateTime(h.at)}</div>
+                {h.remarks && <div>Remark: {h.remarks}</div>}
+                <small>History #{h.id}, alert #{h.alertId}</small>
+              </li>
+            ))}</ol>
             : <p>No history recorded.</p>}
-          {NEXT[a.status] && (
-            <div className="filters">
-              <input value={remarks} maxLength={1000} onChange={(e) => setRemarks(e.target.value)} aria-label="Remarks" placeholder="Remarks (optional)" />
-              {NEXT[a.status].map((s) => <button key={s} className="btn small" disabled={busy || loading} onClick={() => change(s)}>{label(s)}</button>)}
-            </div>
-          )}
         </>
       )}
     </Modal>

@@ -58,9 +58,10 @@ export async function runAnalysis(db, config, job) {
       await saveRiskResults(client, job.id, job.datasetKey, result.accounts);
     });
   } catch (err) {
-    outcome = { datasetId: job.datasetId, status: 'FAILED' };
+    outcome = { datasetId: job.datasetId, status: 'FAILED', jobId: job.id };
     console.error(`Analysis of ${job.datasetId} failed:`, err);
     const message = err instanceof AnalysisError ? err.message : 'The analysis could not be completed.';
+    outcome.error = message;
     await inTransaction(db, (client) => finishJob(client, job.id, job.datasetKey, 'FAILED', message))
       .catch((failure) => console.error(`Could not mark ${job.datasetId} as failed:`, failure.message));
   }
@@ -72,5 +73,8 @@ export async function failInterruptedJobs(db) {
   for (const job of await runningJobs(db)) {
     await inTransaction(db, (client) => finishJob(client, job.id, job.datasetKey, 'FAILED',
       'The server restarted during the analysis. Start it again.'));
+    await afterAnalysis(db, {}, {
+      datasetId: job.datasetId, jobId: job.id, status: 'FAILED', error: 'The server restarted during the analysis.',
+    });
   }
 }

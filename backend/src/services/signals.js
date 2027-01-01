@@ -1,6 +1,7 @@
 // Runs after an analysis: investigator alerts, business rules and a notification.
 // A failure here is logged and never changes the analysis result.
 import generator from '../alerts/generate.cjs';
+import alertRules from '../alerts/rules.cjs';
 import store from '../rules/store.cjs';
 
 async function runRules(db, config, { datasetId, result, transactions }) {
@@ -15,14 +16,16 @@ async function runRules(db, config, { datasetId, result, transactions }) {
     redirect: 'error', signal: AbortSignal.timeout(config.analysisTimeoutMs),
   });
   if (!res.ok) throw new Error(`Rules service answered ${res.status}`);
-  await store.saveRuleResults(db, datasetId, (await res.json()).accounts);
+  const { accounts } = await res.json();
+  await store.saveRuleResults(db, datasetId, accounts);
+  await generator.generateAlerts(db, { datasetId, accounts, transactions }, undefined, alertRules.buildTransactionAlerts);
 }
 
 export async function afterAnalysis(db, config, outcome) {
   const { datasetId, status, result } = outcome;
   try {
     await generator.generateAlerts(db, {
-      datasetId, status, result, modelVersion: result?.model?.version, analyzedAt: new Date().toISOString(),
+      datasetId, status, result, modelVersion: result?.model?.version, analyzedAt: new Date().toISOString(), error: outcome.error, jobId: outcome.jobId,
     });
     await db.query(
       `INSERT INTO notifications (investigator_id, title, message, type, severity)

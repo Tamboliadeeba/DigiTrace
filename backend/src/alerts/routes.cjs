@@ -82,8 +82,10 @@ module.exports = function alertRoutes({ pool, auth, getInvestigatorId }) {
     const { rows } = await pool.query(`SELECT ${COLS} FROM ${SOURCE} WHERE id = $1`, [id]);
     if (!rows.length) throw fail(404, 'Alert not found');
     const history = await pool.query(
-      `SELECT action, previous_value AS "previousValue", new_value AS "newValue", investigator_id AS "investigatorId",
-       remarks, created_at AS "at" FROM alert_history WHERE alert_id = $1 ORDER BY id`, [id]);
+      `SELECT h.id, h.alert_id AS "alertId", h.action, h.previous_value AS "previousValue", h.new_value AS "newValue",
+       h.investigator_id AS "investigatorId", i.name AS "investigatorName", h.remarks, h.created_at AS "at"
+       FROM alert_history h LEFT JOIN investigators i ON i.investigator_id = h.investigator_id
+       WHERE h.alert_id = $1 ORDER BY h.id DESC`, [id]);
     const rules = await pool.query(
       `SELECT t.rule_id AS "ruleId", f.name, t.severity, t.explanation
        FROM rule_evaluation_results e
@@ -98,7 +100,9 @@ module.exports = function alertRoutes({ pool, auth, getInvestigatorId }) {
     const id = checkId(req.params.alertId);
     const { status, remarks } = req.body || {};
     if (!Object.hasOwn(TRANSITIONS, status || '')) throw fail(400, 'Invalid status');
-    if (remarks && (typeof remarks !== 'string' || remarks.length > 1000)) throw fail(400, 'Invalid remarks');
+    const remark = typeof remarks === 'string' ? remarks.trim() : '';
+    if (!remark) throw fail(400, 'A remark is required');
+    if (remark.length > 1000) throw fail(400, 'The remark must be 1000 characters or fewer');
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
@@ -111,7 +115,7 @@ module.exports = function alertRoutes({ pool, auth, getInvestigatorId }) {
          resolved_at = CASE WHEN $2::text = 'RESOLVED' THEN now() ELSE resolved_at END WHERE id = $1`, [id, status]);
       await client.query(
         `INSERT INTO alert_history (alert_id,action,previous_value,new_value,investigator_id,remarks)
-         VALUES ($1,'STATUS_CHANGED',$2,$3,$4,$5)`, [id, previous, status, getInvestigatorId(req), remarks || null]);
+         VALUES ($1,'STATUS_CHANGED',$2,$3,$4,$5)`, [id, previous, status, getInvestigatorId(req), remark]);
       await client.query('COMMIT');
       res.json({ id: Number(id), status });
     } catch (e) {

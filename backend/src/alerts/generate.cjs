@@ -2,13 +2,13 @@ const { buildAlerts } = require('./rules.cjs');
 
 // Call after analysis results are saved. Safe to retry. Never touches analysis data.
 // notify(client, alert) is optional: insert into your existing notifications table there.
-async function generateAlerts(pool, run, notify) {
+async function generateAlerts(pool, run, notify, build = buildAlerts) {
   let client;
   try {
     client = await pool.connect();
     await client.query('BEGIN');
     let created = 0;
-    for (const a of buildAlerts(run)) {
+    for (const a of build(run)) {
       const { rows } = await client.query(
         `INSERT INTO alerts (alert_type,severity,title,description,dataset_id,account_id,transaction_id,risk_score,risk_level,source_reference,fingerprint)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT (fingerprint) DO NOTHING RETURNING id, created_at`,
