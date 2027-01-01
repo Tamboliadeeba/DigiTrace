@@ -1,0 +1,11 @@
+/* Site-wide animated network. Page wrappers are see-through; cards stay dark for readability. */
+.net-bg { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: -1; pointer-events: none; }
+html { background: var(--deep); }
+body { background: transparent; }
+:root { --panel: linear-gradient(150deg, #0e2d59d9, #0a2143e0); }
+html .home, html .content:has(.inv-dash) { background: transparent; }
+html .sidebar { background: #081c3ad9; }
+html .topbar { background: #071b38d9; }
+html .home-nav { background: #0b2345d9; }
+html .card:not(.summary-card) { background: var(--panel); }
+@media print { .net-bg { display: none; } }
