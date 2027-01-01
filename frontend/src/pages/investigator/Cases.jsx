@@ -13,6 +13,39 @@ const levelOf = (s) => (s == null ? '' : s >= 70 ? 'HIGH' : s >= 40 ? 'MEDIUM' :
 const Level = ({ score }) => (score == null ? <Badge value="NOT_SCORED" text="NOT SCORED" /> : <Badge value={levelOf(score)} text={levelOf(score)} />);
 const CHANGE = { CASE_CLOSED: ['OPEN', 'CLOSED'], CASE_REOPENED: ['CLOSED', 'OPEN'] };
 
+// Also used by the Dashboard, which passes the complaint being reviewed.
+export function CreateCaseForm({ complaintId }) {
+  const navigate = useNavigate();
+  const [error, setError] = useState('');
+  const [manual, setManual] = useState(null); // accounts to choose from when the transaction is missing
+  const queue = useLoad(() => (complaintId ? Promise.resolve(null) : api.reviewQueue()), [complaintId]);
+
+  async function create(e) {
+    e.preventDefault();
+    const body = Object.fromEntries(new FormData(e.target));
+    setError('');
+    try { const made = await api.createCase(body); navigate(`/investigator/cases/${made.caseId}`); }
+    catch (err) {
+      setError(err.message);
+      if (err.status === 422) {
+        try { setManual((await api.results(body.datasetId.trim())).accounts); }
+        catch (failed) { setError(`Analysed accounts could not be loaded. ${failed.message}`); }
+      }
+    }
+  }
+
+  return (
+    <form className="stack" onSubmit={create} onChange={(e) => { if (e.target.name !== 'accountReference') setManual(null); }}>
+      {complaintId ? <input type="hidden" name="complaintId" value={complaintId} />
+        : <Field label="Complaint"><select name="complaintId" required><option value="">Choose a complaint</option>{(queue.data?.complaints || []).map((c) => <option key={c.complaintId} value={c.complaintId}>{c.complaintId} – {c.userName}</option>)}</select></Field>}
+      <Field label="Dataset ID"><input name="datasetId" required defaultValue={latestDataset() === 'latest' ? '' : latestDataset()} placeholder="e.g. DS001" /></Field>
+      {manual && <Field label="Suspect account (manual selection)"><select name="accountReference" required><option value="">Choose an account</option>{manual.map((a) => <option key={a.accountId} value={a.accountId}>{a.accountId}{a.riskScore != null && ` (score ${a.riskScore})`}</option>)}</select></Field>}
+      <Msg error={error || queue.error} />
+      <button className="btn primary">Create Case</button>
+    </form>
+  );
+}
+
 export function Cases() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
