@@ -9,7 +9,6 @@ try {
   const db = createPool(config.databaseUrl);
   // Fail at startup, not on the first login, if the database is unreachable or not migrated.
   await db.query('SELECT 1 FROM users, investigators, analysis_results LIMIT 1');
-  await db.query('SELECT content FROM evidence LIMIT 0'); // added by migration 013
   await failInterruptedJobs(db);
   const server = createServer(createApp(config, { db }));
 
@@ -23,6 +22,6 @@ try {
   for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => server.close(() => db.end().finally(() => process.exit(0))));
 } catch (err) {
   console.error(`Startup failed: ${err.message || err.code}`);
-  if (['42P01', '42703'].includes(err.code)) console.error('Run "npm run migrate" first.');
+  if (err.code === '42P01') console.error('Run "npm run migrate" first.');
   process.exit(1);
 }

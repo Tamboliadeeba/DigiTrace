@@ -45,5 +45,4 @@ export const saveResult = (client, jobId, { summary, activity, accounts }) => cl
   [jobId, JSON.stringify(summary), JSON.stringify(activity), JSON.stringify(accounts)]);
 
 export const runningJobs = async (db) => (await db.query(
-  `SELECT j.id, j.dataset_id AS "datasetKey", d.dataset_id AS "datasetId"
-   FROM analysis_jobs j JOIN datasets d ON d.id = j.dataset_id WHERE j.status = 'PROCESSING'`)).rows;
+  `SELECT id, dataset_id AS "datasetKey" FROM analysis_jobs WHERE status = 'PROCESSING'`)).rows;

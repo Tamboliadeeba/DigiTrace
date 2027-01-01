@@ -13,7 +13,7 @@ export function caseRoutes(config, db) {
     res.set('Cache-Control', 'no-store').json(await caseReportPreview(db, req.params.caseId));
   });
   router.get('/:caseId/report', async (req, res) => {
-    const pdf = await caseReport(db, req.user.id, req.params.caseId);
+    const pdf = await caseReport(db, config, req.user.id, req.params.caseId);
     res.set({
       'Content-Type': 'application/pdf', 'Cache-Control': 'no-store',
       'Content-Disposition': `attachment; filename="DigiTrace_${req.params.caseId}_Report.pdf"`,

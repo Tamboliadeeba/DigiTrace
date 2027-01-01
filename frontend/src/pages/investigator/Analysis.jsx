@@ -1,13 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { AlertTriangle, ArrowDownToLine, ArrowLeftRight, ArrowRight, ArrowUpFromLine, BarChart3, Brain, CheckCircle2, Fingerprint, Flag, Gauge, IndianRupee, Info, Landmark, Link as LinkIcon, RefreshCw, Search, Share2, Shield, ShieldCheck, Tag, Upload, Users, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { AlertTriangle, ArrowLeftRight, ArrowRight, BarChart3, Brain, CheckCircle2, Flag, Gauge, IndianRupee, Info, RefreshCw, Search, Share2, ShieldCheck, Upload, Users, ZoomIn, ZoomOut } from 'lucide-react';
 import { api } from '../../api/index.js';
 import { useLoad } from '../../hooks.js';
 import { Banner, Card, Details, Modal, Msg, Score, Select, Stats, Table } from '../../components/ui.jsx';
 import { Bars, Donut, Lines } from '../../components/charts.jsx';
 import { latestDataset, rememberDataset } from '../../dataset.js';
 import { date, dateTime, money } from '../../format.js';
-import NetworkMap, { KINDS, fit, kindOf, toLinks } from './NetworkMap.jsx';
+import NetworkGraph from './NetworkGraph.jsx';
 import AccountResults from './AccountResults.jsx';
 
 const sum = (list) => list.reduce((s, e) => s + e.amount, 0);
@@ -182,95 +182,48 @@ export function Network() {
   const d = useDataset();
   const [params] = useSearchParams();
   const [picked, setPicked] = useState(params.get('account') || '');
-  const [linkKey, setLinkKey] = useState('');
-  const [open, setOpen] = useState(false); // the side drawer stays shut until an account or arrow is chosen
   const [find, setFind] = useState('');
-  const [missing, setMissing] = useState('');
   const [risk, setRisk] = useState('');
   const [links, setLinks] = useState('all');
-  const [labels, setLabels] = useState('key');
+  const [labels, setLabels] = useState('ids');
   const cy = useRef(null);
-  const selected = d.nodes.some((n) => n.id === picked) ? picked : '';
-  const link = linkKey ? toLinks(d.edges).find((l) => l.key === linkKey) : null;
+  const selected = d.nodes.some((n) => n.id === picked) ? picked : d.accounts[0]?.accountId;
   const detail = useLoad(() => (selected ? api.account(d.id, selected) : Promise.resolve(null)), [d.id, selected]);
 
-  const select = (id) => { setPicked(id); setLinkKey(''); setOpen(true); };
-  const selectLink = (key) => { setLinkKey(key); setOpen(true); };
-  const close = () => { setOpen(false); setPicked(''); setLinkKey(''); };
-  const shown = open && Boolean(link || selected);
-  useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape') close(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
-  const zoom = (factor) => cy.current?.zoom({ level: cy.current.zoom() * factor, renderedPosition: { x: cy.current.width() / 2, y: cy.current.height() / 2 } });
-  const reset = () => { setRisk(''); setLinks('all'); setLabels('key'); close(); setFind(''); setMissing(''); if (cy.current) fit(cy.current); };
+  const zoom = (factor) => cy.current.zoom({ level: cy.current.zoom() * factor, renderedPosition: { x: cy.current.width() / 2, y: cy.current.height() / 2 } });
   const search = (e) => {
     e.preventDefault();
-    const q = find.trim().toLowerCase();
-    if (!q) return;
-    const hit = d.nodes.find((n) => n.id.toLowerCase() === q) || d.nodes.find((n) => n.id.toLowerCase().includes(q));
-    setMissing(hit ? '' : `No account matches “${find.trim()}”.`);
-    if (hit && cy.current) { select(hit.id); cy.current.center(cy.current.getElementById(hit.id)); }
+    const hit = d.nodes.find((n) => n.id.toLowerCase().includes(find.trim().toLowerCase()));
+    if (find.trim() && hit) { setPicked(hit.id); cy.current.center(cy.current.getElementById(hit.id)); }
   };
-  const info = detail.data?.accountId === selected ? detail.data : null;
-  const kind = info && KINDS[kindOf(info.riskLevel)];
+  const info = detail.data;
   return (
-    <div className="net">
-      <section className="banner net-banner">
-        <Share2 className="banner-icon" size={44} />
-        <div><h2>Network <b>Visualization</b></h2><p>Explore connected financial accounts and visualise suspicious transaction relationships.</p></div>
-        <svg className="net-art" viewBox="0 0 260 80" aria-hidden="true">
-          <path d="M8 58 52 22 104 48 150 14 198 40 250 18M52 22 150 14M104 48 198 40 232 68M8 58 104 48" />
-          {[[8, 58], [52, 22], [104, 48], [150, 14], [198, 40], [250, 18], [232, 68]].map(([x, y]) => <circle key={x} cx={x} cy={y} r="4" />)}
-        </svg>
-        <span className="net-shield" aria-hidden="true"><Shield size={72} strokeWidth={1.2} /><Fingerprint size={32} /></span>
-      </section>
-
-      <form className="net-toolbar" onSubmit={search}>
-        <button type="button" className="btn" title="Zoom in" aria-label="Zoom in" onClick={() => zoom(1.25)}><ZoomIn size={18} /></button>
-        <button type="button" className="btn" title="Zoom out" aria-label="Zoom out" onClick={() => zoom(0.8)}><ZoomOut size={18} /></button>
-        <button type="button" className="btn" title="Reset" aria-label="Reset" onClick={reset}><RefreshCw size={18} /></button>
-        <label className="net-field net-search"><Search size={16} /><input aria-label="Search Account ID" placeholder="Search Account ID…" value={find} onChange={(e) => { setFind(e.target.value); setMissing(''); }} /></label>
-        <label className="net-field"><ShieldCheck size={16} /><Select aria-label="Risk Level" value={risk} onChange={setRisk} options={[['', 'Risk Level'], ...Object.entries(KINDS).map(([k, v]) => [k, v.text])]} /></label>
-        <label className="net-field"><LinkIcon size={16} /><Select aria-label="Transaction Links" value={links} onChange={(v) => { setLinks(v); setLinkKey(''); }} options={[['all', 'Transaction Links'], ['both', 'Selected account'], ['in', 'Incoming to selected'], ['out', 'Outgoing from selected'], ['high', 'High-risk links'], ['none', 'Hide links']]} /></label>
-        <label className="net-field"><Tag size={16} /><Select aria-label="Show Labels" value={labels} onChange={setLabels} options={[['key', 'Show Labels'], ['all', 'All amounts'], ['ids', 'Account IDs only'], ['none', 'Hide labels']]} /></label>
-        {missing && <span className="hint gold-text" role="status">{missing}</span>}
-      </form>
-
-      <div className={`net-body ${shown ? 'with-drawer' : ''}`}>
-        <section className="card net-stage">
-          <NetworkMap cy={cy} nodes={d.nodes} edges={d.edges} selected={selected} linkKey={link ? linkKey : ''} onSelect={select} onLink={selectLink} onClear={close} risk={risk} links={links} labels={labels} />
-          {!d.nodes.length && <p className="net-empty">{d.busy || (d.loading ? 'Loading network…' : 'No accounts to show. Load or upload a dataset below.')}</p>}
-          <ul className="legend">{Object.entries(KINDS).map(([k, v]) => <li key={k}><i style={{ background: v.color }} />{v.text}</li>)}</ul>
-        </section>
-
-        {shown && <aside className={`card net-panel ${link ? '' : 'red'}`} aria-live="polite">
-          <header><h3>{link ? <ArrowLeftRight size={18} /> : <Users size={18} />}{link ? 'Selected Link' : 'Selected Account'}</h3>
-            <button type="button" className="icon-btn" aria-label="Close panel" onClick={close}><X size={20} /></button></header>
-          {link ? <>
-            <Details items={[['From', link.source], ['To', link.target], ['Total Amount', money(link.total)], ['Transactions', link.list.length]]} />
-            <ul className="net-tx">{link.list.map((e) => <li key={e.id}><b>{money(e.amount)}</b><span>{e.id}{e.type ? `, ${e.type}` : ''}</span><span>{dateTime(e.timestamp)}</span></li>)}</ul>
-            {selected && <button type="button" className="btn small" onClick={() => setLinkKey('')}>Back to account</button>}
-          </> : info ? <>
-            <div className="net-id"><span><Landmark size={36} /></span><div><small>Account Reference</small><strong>{info.accountId}</strong></div></div>
-            <dl className="net-rows">{[
-              [Users, 'Account Holder', info.accountHolder || 'Not available'],
-              [Landmark, 'Bank / Provider', info.bankName || 'Not available'],
-              [Tag, 'Risk Score', <Score value={info.riskScore} level={info.riskLevel} />],
-              [AlertTriangle, 'Risk Category', kind.text],
-              [ArrowDownToLine, 'Total Incoming', money(info.totalIn)],
-              [ArrowUpFromLine, 'Total Outgoing', money(info.totalOut)],
-              [Share2, 'Connected Accounts', statsFor(d, info.accountId).peers],
-              [Flag, 'Suspicious Activity', info.reasons?.length ? <span className="net-yes">Yes</span> : 'No'],
-            ].map(([Icon, k, v]) => <div key={k}><dt><Icon size={17} />{k}</dt><dd>{v}</dd></div>)}</dl>
-            {!!info.reasons?.length && <ul className="reasons">{info.reasons.map((r) => <li key={r}>{r}</li>)}</ul>}
-          </> : <p>{detail.error ? '' : 'Loading…'}</p>}
-          <Msg error={!link && detail.error} />
-        </aside>}
-      </div>
+    <>
+      <Banner icon={Share2} title="Network" accent="Visualization" text="Explore connected financial accounts and visualise suspicious transaction relationships." />
       {d.bar}
-    </div>
+      <form className="filters" onSubmit={search}>
+        <button type="button" className="btn" aria-label="Zoom in" onClick={() => zoom(1.25)}><ZoomIn size={16} /></button>
+        <button type="button" className="btn" aria-label="Zoom out" onClick={() => zoom(0.8)}><ZoomOut size={16} /></button>
+        <button type="button" className="btn" aria-label="Reset view" onClick={() => { setRisk(''); setLinks('all'); setLabels('ids'); cy.current.fit(undefined, 40); }}><RefreshCw size={16} /></button>
+        <input aria-label="Search Account ID" placeholder="Search Account ID…" value={find} onChange={(e) => setFind(e.target.value)} />
+        <Select aria-label="Risk level" value={risk} onChange={setRisk} options={[['', 'Risk Level'], ['HIGH', 'High'], ['MEDIUM', 'Medium'], ['LOW', 'Low']]} />
+        <Select aria-label="Links" value={links} onChange={setLinks} options={[['all', 'All links'], ['in', 'Incoming'], ['out', 'Outgoing'], ['none', 'Hide links']]} />
+        <Select aria-label="Labels" value={labels} onChange={setLabels} options={[['ids', 'Account IDs'], ['all', 'IDs and amounts'], ['none', 'Hide labels']]} />
+      </form>
+      <div className="grid three-one">
+        <Card className="graph-card">
+          <NetworkGraph cy={cy} nodes={d.nodes} edges={d.edges} selected={selected} onSelect={setPicked} risk={risk} links={links} labels={labels} />
+          <ul className="legend">{[['#F5C84C', 'High-Risk Mule Account'], ['#27C5F5', 'Suspicious Account'], ['#1769AA', 'Normal Account']].map(([c, t]) => <li key={t}><i style={{ background: c }} />{t}</li>)}</ul>
+        </Card>
+        <Card title="Selected Account" icon={Users}>
+          {info ? <>
+            <h3 className="big-id">{info.accountId}</h3>
+            <Details items={[['Risk Score', <Score value={info.riskScore} level={info.riskLevel} />], ['Risk Category', info.riskLevel], ['Total Incoming', money(info.totalIn)], ['Total Outgoing', money(info.totalOut)], ['Connected Accounts', statsFor(d, info.accountId).peers], ['Suspicious Activity', info.reasons?.length ? 'Yes' : 'No']]} />
+          </> : <p>Select an account in the graph.</p>}
+          <Msg error={detail.error} />
+        </Card>
+      </div>
+    </>
   );
 }
 

@@ -2,6 +2,7 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import Layout from './components/Layout.jsx';
+import AnimatedBackground from './components/AnimatedBackground.jsx';
 import { getSession } from './session.js';
 import Home from './pages/Home.jsx';
 import { UserLogin, InvestigatorLogin, Register } from './pages/Auth.jsx';
@@ -61,20 +62,23 @@ export default function App() {
   const { pathname } = useLocation();
   useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
   return (
-    <Suspense fallback={<p className="loading">Loading…</p>}>
-      <Routes>
-        <Route path="/" element={<Home />} />
-        <Route path="/user/login" element={<UserLogin />} />
-        <Route path="/register" element={<Register />} />
-        <Route path="/investigator/login" element={<InvestigatorLogin />} />
-        {[['user', USER], ['investigator', INVESTIGATOR]].map(([role, pages]) => (
-          <Route key={role} path={`/${role}`} element={<Guard role={role} />}>
-            <Route index element={<Navigate to="dashboard" replace />} />
-            {pages.map(([path, Page]) => <Route key={path} path={path} element={<Page />} />)}
-          </Route>
-        ))}
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-    </Suspense>
+    <>
+      <AnimatedBackground />
+      <Suspense fallback={<p className="loading">Loading…</p>}>
+        <Routes>
+          <Route path="/" element={<Home />} />
+          <Route path="/user/login" element={<UserLogin />} />
+          <Route path="/register" element={<Register />} />
+          <Route path="/investigator/login" element={<InvestigatorLogin />} />
+          {[['user', USER], ['investigator', INVESTIGATOR]].map(([role, pages]) => (
+            <Route key={role} path={`/${role}`} element={<Guard role={role} />}>
+              <Route index element={<Navigate to="dashboard" replace />} />
+              {pages.map(([path, Page]) => <Route key={path} path={path} element={<Page />} />)}
+            </Route>
+          ))}
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
+    </>
   );
 }

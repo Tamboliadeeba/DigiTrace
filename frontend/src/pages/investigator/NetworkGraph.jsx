@@ -1,4 +1,4 @@
-// The money-flow graph used by Case Details.
+// The money-flow graph used by Network Visualization and Case Details.
 import { useEffect, useMemo, useRef } from 'react';
 import cytoscape from 'cytoscape';
 import { money } from '../../format.js';

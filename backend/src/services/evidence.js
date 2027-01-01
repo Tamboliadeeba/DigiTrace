@@ -7,7 +7,7 @@ export async function addEvidence(db, storage, { complaintId, userId, file, buff
   const storageKey = `${randomBytes(16).toString('hex')}.${file.ext}`;
   await storage.save(storageKey, buffer);
   try {
-    const saved = await insertEvidence(db, { ...file, complaintId, userId, storageKey, size: buffer.length, content: buffer });
+    const saved = await insertEvidence(db, { ...file, complaintId, userId, storageKey, size: buffer.length });
     if (!saved) throw complaintNotFound();
     return saved;
   } catch (err) {
