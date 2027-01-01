@@ -1,84 +1,149 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Bell, CheckCircle2, Search, ShieldAlert, Sparkles, TriangleAlert } from 'lucide-react';
+import { Banner, Card, Details, Modal, Msg, Select, Stats, Table } from '../../../components/ui.jsx';
+import { useLoad } from '../../../hooks.js';
+import { dateTime, label } from '../../../format.js';
 
+const STATUSES = ['NEW', 'ACKNOWLEDGED', 'UNDER_INVESTIGATION', 'RESOLVED', 'DISMISSED'];
+const SEVERITIES = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'INFO'];
+const CATEGORIES = [
+  ['HIGH_RISK_ACCOUNT', 'High-risk account'], ['SUSPICIOUS_TRANSACTION', 'Suspicious transaction'],
+  ['SUSPICIOUS_NETWORK', 'Suspicious network'], ['ANALYSIS_COMPLETED', 'Analysis completed'],
+  ['ANALYSIS_FAILED', 'Analysis failed'], ['ANALYSIS_ISSUE', 'Analysis data issue'],
+];
 const NEXT = {
   NEW: ['ACKNOWLEDGED', 'DISMISSED'],
   ACKNOWLEDGED: ['UNDER_INVESTIGATION', 'RESOLVED', 'DISMISSED'],
   UNDER_INVESTIGATION: ['RESOLVED', 'DISMISSED'],
 };
-const COLOR = { CRITICAL: '#F5C84C', HIGH: '#F5C84C', MEDIUM: '#27C5F5', LOW: '#A9D8FF', INFO: '#FFFFFF' };
-const box = { background: '#0B2345', border: '1px solid #1769AA', borderRadius: 8, padding: 12, marginTop: 8 };
-const ctl = { background: '#071B38', color: '#FFFFFF', border: '1px solid #1769AA', borderRadius: 6, padding: '6px 10px', marginRight: 8 };
+const TONE = {
+  CRITICAL: 'red', HIGH: 'gold', MEDIUM: 'blue', LOW: 'pale', INFO: 'muted',
+  NEW: 'gold', ACKNOWLEDGED: 'pale', UNDER_INVESTIGATION: 'blue', RESOLVED: 'green', DISMISSED: 'muted',
+};
+const EMPTY = { search: '', status: '', severity: '', category: '' };
+
+const Tag = ({ value }) => <span className={`badge ${TONE[value] || 'blue'}`}>{label(value)}</span>;
+const typeName = (a) => CATEGORIES.find(([v]) => v === a.category)?.[1] || label(a.alertType);
+const caseLink = (id) => id && <Link to={`/investigator/cases/${id}`}>{id}</Link>;
 
 export default function AlertsPage({ api }) {
-  const [filter, setFilter] = useState({ status: '', severity: '', page: 1 });
-  const [data, setData] = useState(null);
-  const [stats, setStats] = useState(null);
-  const [selected, setSelected] = useState(null);
-  const [remarks, setRemarks] = useState('');
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [filter, setFilter] = useState(EMPTY);
+  const [text, setText] = useState('');
+  const [page, setPage] = useState(1);
+  const [openId, setOpenId] = useState(null);
 
-  const load = useCallback(async () => {
-    setError('');
-    try {
-      const params = Object.fromEntries(Object.entries(filter).filter(([, v]) => v));
-      const [list, s] = await Promise.all([api.list(params), api.stats()]);
-      setData(list);
-      setStats(s);
-    } catch (e) { setData(null); setError(e.message); }
-  }, [api, filter]);
-  useEffect(() => { load(); }, [load]);
+  // Wait for a pause in typing before searching.
+  useEffect(() => {
+    const t = setTimeout(() => { setFilter((f) => ({ ...f, search: text.trim() })); setPage(1); }, 300);
+    return () => clearTimeout(t);
+  }, [text]);
 
-  const open = async (id) => {
-    try { setSelected(await api.get(id)); setRemarks(''); } catch (e) { setError(e.message); }
-  };
-  const change = async (status) => {
-    setBusy(true);
-    try {
-      await api.setStatus(selected.id, status, remarks);
-      await load();
-      await open(selected.id);
-    } catch (e) { setError(e.message); }
-    setBusy(false);
-  };
-  const select = (key, options, label) => (
-    <select style={ctl} aria-label={label} value={filter[key]} onChange={(e) => setFilter({ ...filter, [key]: e.target.value, page: 1 })}>
-      <option value="">{label}</option>
-      {options.map((o) => <option key={o}>{o}</option>)}
-    </select>
-  );
+  const list = useLoad(() => api.list(Object.fromEntries(Object.entries({ ...filter, page }).filter(([, v]) => v))), [filter, page]);
+  const stats = useLoad(() => api.stats());
+  const count = (group, ...keys) => stats.data && keys.reduce((n, k) => n + (stats.data[group]?.[k] || 0), 0);
+  const refresh = () => { list.reload(); stats.reload(); };
+  const choose = (key) => (value) => { setFilter({ ...filter, [key]: value }); setPage(1); };
+  const clear = () => { setText(''); setFilter(EMPTY); setPage(1); };
+  const filtered = text || Object.values(filter).some(Boolean);
+  const pages = list.data ? Math.max(1, Math.ceil(list.data.total / list.data.limit)) : 1;
+
+  const rows = (list.data?.alerts || []).map((a) => [
+    a.id, `#${a.id}`, typeName(a), a.accountId || '—', caseLink(a.caseId) || '—',
+    a.riskScore ?? '—', <Tag value={a.severity} />, <Tag value={a.status} />, dateTime(a.createdAt),
+    <button className="btn small" onClick={() => setOpenId(a.id)}>View Details</button>,
+  ]);
 
   return (
-    <div style={{ background: '#071B38', color: '#FFFFFF', padding: 16 }}>
-      <h2>Investigation alerts</h2>
-      <p style={{ color: '#A9D8FF' }}>Alerts are signals for review, not proof of fraud.</p>
-      {stats && <p>Last 24 hours: {stats.last24Hours} · {Object.entries(stats.bySeverity).map(([k, n]) => `${k}: ${n}`).join(' · ')}</p>}
-      {select('status', ['NEW', 'ACKNOWLEDGED', 'UNDER_INVESTIGATION', 'RESOLVED', 'DISMISSED'], 'All statuses')}
-      {select('severity', Object.keys(COLOR), 'All severities')}
-      {error && <p role="alert" style={{ color: '#F5C84C' }}>{error} <button style={ctl} onClick={load}>Retry</button></p>}
-      {!data && !error && <p>Loading alerts…</p>}
-      {data?.alerts.length === 0 && <p>No alerts match these filters.</p>}
-      {data?.alerts.map((a) => (
-        <div key={a.id} style={box}>
-          <strong style={{ color: COLOR[a.severity] }}>{a.severity}</strong> · {a.status}
-          <div><button style={ctl} onClick={() => open(a.id)}>{a.title}</button></div>
-          {selected?.id === a.id && (
-            <div>
-              <p>{selected.description}</p>
-              <p>Dataset {selected.datasetId}{selected.riskScore != null && ` · Risk score ${selected.riskScore}`}</p>
-              {NEXT[selected.status] && <input style={ctl} placeholder="Remarks (optional)" value={remarks} onChange={(e) => setRemarks(e.target.value)} />}
-              {(NEXT[selected.status] || []).map((s) => <button key={s} style={ctl} disabled={busy} onClick={() => change(s)}>{s}</button>)}
-              <ul>{selected.history.map((h, i) => <li key={i}>{new Date(h.at).toLocaleString()} {h.action} {h.newValue} {h.remarks}</li>)}</ul>
+    <>
+      <Banner icon={Bell} title="Investigation" accent="Alerts" text="Alerts are signals for review, not proof of fraud.">
+        <button className="btn" onClick={refresh}>Refresh</button>
+      </Banner>
+      <Msg error={stats.error && `Summary could not be loaded. ${stats.error}`} />
+      <Stats items={[
+        [Bell, count('byStatus', ...STATUSES), 'Total Alerts'],
+        [Sparkles, count('byStatus', 'NEW'), 'New Alerts'],
+        [Search, count('byStatus', 'UNDER_INVESTIGATION'), 'Under Investigation'],
+        [CheckCircle2, count('byStatus', 'RESOLVED'), 'Resolved Alerts'],
+        [TriangleAlert, count('bySeverity', 'CRITICAL', 'HIGH'), 'High Severity Alerts', true],
+      ]} />
+      <Card title="Alert list" icon={ShieldAlert}>
+        <div className="filters">
+          <input value={text} maxLength={100} onChange={(e) => setText(e.target.value)} aria-label="Search alerts" placeholder="Alert ID, account, case or description" />
+          <Select value={filter.status} onChange={choose('status')} aria-label="Status" options={[['', 'All statuses'], ...STATUSES.map((s) => [s, label(s)])]} />
+          <Select value={filter.severity} onChange={choose('severity')} aria-label="Severity" options={[['', 'All severities'], ...SEVERITIES.map((s) => [s, label(s)])]} />
+          <Select value={filter.category} onChange={choose('category')} aria-label="Alert type" options={[['', 'All alert types'], ...CATEGORIES]} />
+          <button className="btn small" disabled={!filtered} onClick={clear}>Clear Filters</button>
+        </div>
+        {list.error && <><Msg error={list.error} /><button className="btn small" onClick={list.reload}>Retry</button></>}
+        {list.loading && <p className="loading">Loading alerts…</p>}
+        {!list.loading && !list.error && (
+          <Table
+            head={['Alert ID', 'Alert Type', 'Account', 'Case ID', 'Risk Score', 'Severity', 'Status', 'Date and Time', 'Details']}
+            rows={rows}
+            empty={filtered ? 'No alerts match these filters.' : 'No alerts yet. They appear after a dataset is analysed.'}
+          />
+        )}
+        {pages > 1 && (
+          <div className="filters">
+            <button className="btn small" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</button>
+            <span>Page {page} of {pages}</span>
+            <button className="btn small" disabled={page >= pages} onClick={() => setPage(page + 1)}>Next</button>
+          </div>
+        )}
+      </Card>
+      {openId != null && <AlertDetails api={api} id={openId} onClose={() => setOpenId(null)} onChange={refresh} />}
+    </>
+  );
+}
+
+function AlertDetails({ api, id, onClose, onChange }) {
+  const { data: a, error, loading, reload } = useLoad(() => api.get(id), [id]);
+  const [remarks, setRemarks] = useState('');
+  const [failed, setFailed] = useState('');
+  const [busy, setBusy] = useState(false);
+  const change = async (status) => {
+    setBusy(true);
+    setFailed('');
+    try {
+      await api.setStatus(id, status, remarks);
+      setRemarks('');
+      reload();
+      onChange();
+    } catch (e) { setFailed(e.message); }
+    setBusy(false);
+  };
+
+  return (
+    <Modal title={`Alert #${id}`} onClose={onClose}>
+      <Msg error={error || failed} />
+      {error && <button className="btn small" onClick={reload}>Retry</button>}
+      {loading && !a && <p className="loading">Loading alert…</p>}
+      {a && (
+        <>
+          <Details items={[
+            ['Alert type', typeName(a)], ['Severity', <Tag value={a.severity} />], ['Status', <Tag value={a.status} />],
+            ['Related account', a.accountId], ['Related case', caseLink(a.caseId)], ['Risk score', a.riskScore],
+            ['Dataset', a.datasetId], ['Generated', dateTime(a.createdAt)],
+          ]} />
+          <h4>Description</h4>
+          <p>{a.description}</p>
+          <h4>Fraud rules triggered</h4>
+          {a.rules?.length
+            ? <ul>{a.rules.map((r) => <li key={r.ruleId}><Tag value={r.severity} /> {r.ruleId} {r.name}: {r.explanation}</li>)}</ul>
+            : <p>No fraud rules are recorded for this alert.</p>}
+          <h4>Alert history</h4>
+          {a.history?.length
+            ? <ul>{a.history.map((h, i) => <li key={i}>{dateTime(h.at)}: {label(h.action)}{h.newValue && `, ${label(h.newValue)}`}{h.remarks && ` (${h.remarks})`}</li>)}</ul>
+            : <p>No history recorded.</p>}
+          {NEXT[a.status] && (
+            <div className="filters">
+              <input value={remarks} maxLength={1000} onChange={(e) => setRemarks(e.target.value)} aria-label="Remarks" placeholder="Remarks (optional)" />
+              {NEXT[a.status].map((s) => <button key={s} className="btn small" disabled={busy || loading} onClick={() => change(s)}>{label(s)}</button>)}
             </div>
           )}
-        </div>
-      ))}
-      {data && data.total > data.limit && (
-        <p>
-          <button style={ctl} disabled={filter.page === 1} onClick={() => setFilter({ ...filter, page: filter.page - 1 })}>Previous</button>
-          <button style={ctl} disabled={filter.page * data.limit >= data.total} onClick={() => setFilter({ ...filter, page: filter.page + 1 })}>Next</button>
-        </p>
+        </>
       )}
-    </div>
+    </Modal>
   );
 }

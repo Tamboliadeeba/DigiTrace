@@ -8,7 +8,7 @@ import logo from '../assets/logo.png';
 
 const NAV = {
   user: [['dashboard', 'Dashboard', Home], ['submit', 'Submit Complaint', FilePlus2], ['complaints', 'My Complaints', List], ['evidence', 'Upload Evidence', CloudUpload], ['notifications', 'Notifications', Bell], ['help', 'Help & Support', Headphones]],
-  investigator: [['dashboard', 'Dashboard', Home], ['upload', 'Upload & Score', CloudUpload], ['complaints', 'Complaint Review', Inbox], ['cases', 'Investigation Cases', Folder], ['transactions', 'Transaction Analysis', BarChart3], ['mules', 'Mule Account Detection', Users], ['network', 'Network Visualization', Share2], ['risk', 'Risk Assessment', Gauge], ['risk-alerts', 'Risk Alerts', ShieldAlert], ['rules', 'Fraud Rules', ScrollText], ['model', 'Model Monitoring', Cpu], ['reports', 'Investigation Reports', FileText], ['alerts', 'Alerts & Notifications', Bell]],
+  investigator: [['dashboard', 'Dashboard', Home], ['upload', 'Upload & Score', CloudUpload], ['complaints', 'Complaint Review', Inbox], ['cases', 'Investigation Cases', Folder], ['transactions', 'Transaction Analysis', BarChart3], ['mules', 'Mule Account Detection', Users], ['network', 'Network Visualization', Share2], ['risk', 'Risk Assessment', Gauge], ['rules', 'Fraud Rules', ScrollText], ['model', 'Model Monitoring', Cpu], ['reports', 'Investigation Reports', FileText], ['alerts', 'Alerts', ShieldAlert]],
 };
 const TITLES = { dashboard: null, submit: 'Submit a Complaint', complaints: null, profile: null };
 
@@ -43,12 +43,12 @@ export default function Layout({ role }) {
   const current = all.find(([k]) => k === section)?.[1] || '';
   const title = section === 'dashboard' ? `${role === 'user' ? 'User' : 'Investigator'} Dashboard`
     : section === 'profile' && role === 'user' ? 'My Profile' : TITLES[section] || current;
-  const notesPath = `/${role}/${role === 'user' ? 'notifications' : 'alerts'}`;
+  const notesPath = `/${role}/notifications`;
 
   const item = ([key, text, Icon]) => (
     <NavLink key={key} to={`/${role}/${key}`} className="side-item" title={text}>
       <Icon size={20} /><span>{text}</span>
-      {(key === 'notifications' || key === 'alerts') && unread > 0 && <b className="count">{unread}</b>}
+      {key === 'notifications' && unread > 0 && <b className="count">{unread}</b>}
     </NavLink>
   );
   const search = (e) => {

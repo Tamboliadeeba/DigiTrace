@@ -3,8 +3,25 @@ const { canTransition, TRANSITIONS, SEVERITIES } = require('./rules.cjs');
 
 const COLS = `id, alert_type AS "alertType", severity, title, description, dataset_id AS "datasetId",
  account_id AS "accountId", transaction_id AS "transactionId", risk_score::float AS "riskScore",
- risk_level AS "riskLevel", status, source_reference AS "sourceReference",
+ risk_level AS "riskLevel", category, case_id AS "caseId", status, source_reference AS "sourceReference",
  created_at AS "createdAt", updated_at AS "updatedAt", resolved_at AS "resolvedAt"`;
+
+// Read model: adds the filter category and the case opened on the same dataset account (open case first).
+const SOURCE = `(SELECT al.*,
+  CASE WHEN al.alert_type <> 'DATASET_ANALYSIS' THEN al.alert_type
+       WHEN al.title LIKE 'Analysis completed:%' THEN 'ANALYSIS_COMPLETED'
+       WHEN al.title LIKE 'Analysis failed:%' THEN 'ANALYSIS_FAILED'
+       ELSE 'ANALYSIS_ISSUE' END AS category,
+  linked.case_id
+ FROM alerts al
+ LEFT JOIN LATERAL (
+   SELECT c.case_id FROM cases c
+   JOIN datasets d ON d.id = c.dataset_id
+   JOIN accounts ac ON ac.id = c.account_id
+   WHERE d.dataset_id = al.dataset_id AND ac.account_ref = al.account_id
+   ORDER BY (c.status = 'OPEN') DESC, c.created_at DESC LIMIT 1
+ ) linked ON true) AS a`;
+const CATEGORIES = ['HIGH_RISK_ACCOUNT', 'SUSPICIOUS_TRANSACTION', 'SUSPICIOUS_NETWORK', 'ANALYSIS_COMPLETED', 'ANALYSIS_FAILED', 'ANALYSIS_ISSUE'];
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const wrap = (fn) => (req, res) => fn(req, res).catch((e) => {
@@ -25,6 +42,8 @@ module.exports = function alertRoutes({ pool, auth, getInvestigatorId }) {
     if (!Number.isInteger(page) || page < 1 || !Number.isInteger(limit) || limit < 1 || limit > 100) throw fail(400, 'Invalid page or limit');
     if (q.status && !Object.hasOwn(TRANSITIONS, q.status)) throw fail(400, 'Invalid status');
     if (q.severity && !SEVERITIES.includes(q.severity)) throw fail(400, 'Invalid severity');
+    if (q.category && !CATEGORIES.includes(q.category)) throw fail(400, 'Invalid category');
+    if (q.search !== undefined && (typeof q.search !== 'string' || q.search.length > 100)) throw fail(400, 'Invalid search');
     const where = [], values = [];
     const add = (sql, v) => { if (v) { values.push(v); where.push(`${sql} $${values.length}`); } };
     for (const [name, v] of [['from', q.from], ['to', q.to]]) {
@@ -36,10 +55,17 @@ module.exports = function alertRoutes({ pool, auth, getInvestigatorId }) {
     add('dataset_id =', q.datasetId);
     add('created_at >=', q.from);
     add('created_at <=', q.to);
+    add('category =', q.category);
+    const term = (q.search || '').trim();
+    if (term) {
+      values.push(`%${term.replace(/[\\%_]/g, '\\$&')}%`, term.replace(/^#/, ''));
+      const like = `$${values.length - 1}`;
+      where.push(`(id::text = $${values.length} OR account_id ILIKE ${like} OR case_id ILIKE ${like} OR title ILIKE ${like} OR description ILIKE ${like})`);
+    }
     const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
-    const total = await pool.query(`SELECT count(*)::int AS n FROM alerts ${clause}`, values);
+    const total = await pool.query(`SELECT count(*)::int AS n FROM ${SOURCE} ${clause}`, values);
     const { rows } = await pool.query(
-      `SELECT ${COLS} FROM alerts ${clause} ORDER BY created_at DESC, id DESC LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
+      `SELECT ${COLS} FROM ${SOURCE} ${clause} ORDER BY created_at DESC, id DESC LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
       [...values, limit, (page - 1) * limit]);
     res.json({ alerts: rows, total: total.rows[0].n, page, limit });
   }));
@@ -53,12 +79,19 @@ module.exports = function alertRoutes({ pool, auth, getInvestigatorId }) {
 
   router.get('/:alertId', wrap(async (req, res) => {
     const id = checkId(req.params.alertId);
-    const { rows } = await pool.query(`SELECT ${COLS} FROM alerts WHERE id = $1`, [id]);
+    const { rows } = await pool.query(`SELECT ${COLS} FROM ${SOURCE} WHERE id = $1`, [id]);
     if (!rows.length) throw fail(404, 'Alert not found');
     const history = await pool.query(
       `SELECT action, previous_value AS "previousValue", new_value AS "newValue", investigator_id AS "investigatorId",
        remarks, created_at AS "at" FROM alert_history WHERE alert_id = $1 ORDER BY id`, [id]);
-    res.json({ ...rows[0], history: history.rows });
+    const rules = await pool.query(
+      `SELECT t.rule_id AS "ruleId", f.name, t.severity, t.explanation
+       FROM rule_evaluation_results e
+       JOIN triggered_rules t ON t.evaluation_id = e.id
+       JOIN fraud_detection_rules f ON f.rule_id = t.rule_id
+       WHERE e.dataset_id = $1 AND e.account_id = $2 ORDER BY t.rule_id`,
+      [rows[0].datasetId, rows[0].accountId]);
+    res.json({ ...rows[0], rules: rules.rows, history: history.rows });
   }));
 
   router.patch('/:alertId/status', wrap(async (req, res) => {

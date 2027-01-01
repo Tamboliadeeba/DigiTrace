@@ -34,7 +34,7 @@ export function Dashboard() {
       <div className="grid two-one">
         <Card title="Case Analytics"><Lines data={byDay} x="day" keys={[['total', 'Total cases'], ['high', 'High risk']]} /></Card>
         <Card title="Risk Distribution"><Donut data={levels(accounts.data || [])} /></Card>
-        <Card title="Recent Activity" action={<Link to="/investigator/alerts">View All →</Link>}>
+        <Card title="Recent Activity" action={<Link to="/investigator/notifications">View All →</Link>}>
           <ul className="list">{items.slice(0, 4).map((x) => <li key={x.id} className="row"><i className="dot" /><span>{x.message}</span><small>{ago(x.createdAt)}</small></li>)}</ul>
         </Card>
         <Card title="Top Suspicious Accounts" icon={Share2} action={<Link to="/investigator/network">View Network →</Link>}>

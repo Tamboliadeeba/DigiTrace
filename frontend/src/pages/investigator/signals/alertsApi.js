@@ -17,7 +17,7 @@ export const mockAlertsApi = {
     const alerts = sample.filter((a) => (!p.status || a.status === p.status) && (!p.severity || a.severity === p.severity));
     return { alerts, total: alerts.length, page: 1, limit: 20 };
   },
-  stats: async () => ({ bySeverity: { HIGH: 1 }, last24Hours: 1 }),
+  stats: async () => ({ bySeverity: { HIGH: 1 }, byStatus: { NEW: 1 }, last24Hours: 1 }),
   get: async (id) => ({ ...sample.find((a) => a.id === id) }),
   setStatus: async (id, status) => { sample.find((a) => a.id === id).status = status; return { id, status }; },
 };
