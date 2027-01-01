@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Bell, CheckCircle2, ChevronRight, Clock, FileText, Fingerprint, Plus, ShieldCheck } from 'lucide-react';
+import { Bell, CheckCircle2, ChevronRight, Clock, FileText, Fingerprint, Plus } from 'lucide-react';
 import { api } from '../../api/index.js';
 import { useLoad } from '../../hooks.js';
 import { useNotes } from '../../components/Layout.jsx';
@@ -22,11 +22,8 @@ export function Dashboard() {
       </section>
       <Msg error={error || list.error} />
       <div className="grid two-one">
-        <Card title="Your Statistics" icon={FileText} action={<Link to="/user/complaints">View Details →</Link>}>
+        <Card className="wide" title="Your Statistics" icon={FileText} action={<Link to="/user/complaints">View Details →</Link>}>
           <Stats items={[[FileText, data?.totalComplaints, 'Total Complaints'], [CheckCircle2, data?.resolved, 'Resolved'], [Clock, data?.open, 'In Progress']]} />
-        </Card>
-        <Card title="Account Status" icon={ShieldCheck}>
-          <div className="verified"><CheckCircle2 size={56} /><div><b>Your Account is Active</b><p>You have full access to all features.</p></div></div>
         </Card>
         <Card title="Recent Complaints" icon={FileText} action={<Link to="/user/complaints">View All →</Link>}>
           <ul className="list">

@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Bell, CloudUpload, FileSearch, FileText, HelpCircle, Headphones, Lock, Settings as Cog, ShieldCheck, User } from 'lucide-react';
+import { Bell, CloudUpload, FileSearch, FileText, HelpCircle, Headphones, Lock, User } from 'lucide-react';
 import { api } from '../../api/index.js';
 import { useLoad } from '../../hooks.js';
 import { useNotes } from '../../components/Layout.jsx';
-import { Banner, Card, Details, Field, Msg, Select, Stats } from '../../components/ui.jsx';
+import { Banner, Card, Field, Msg, Select, Stats } from '../../components/ui.jsx';
 import { PasswordButton } from '../../components/Password.jsx';
-import { getSession } from '../../session.js';
 import { date } from '../../format.js';
 
 const FAQ = [
@@ -70,7 +69,7 @@ export function Help() {
   );
 }
 
-const FIELDS = [['name', 'Full Name'], ['email', 'Email Address', true], ['mobile', 'Mobile Number'], ['dob', 'Date of Birth'], ['gender', 'Gender'], ['city', 'City'], ['state', 'State'], ['country', 'Country']];
+const FIELDS = [['name', 'Full Name'], ['email', 'Email Address', true], ['mobile', 'Mobile Number'], ['city', 'City'], ['state', 'State']];
 
 export function UserProfile() {
   const me = useLoad(api.profile);
@@ -94,11 +93,8 @@ export function UserProfile() {
         </Card>
         <Card title="Personal Information">
           <div className="form">
-            {FIELDS.map(([k, text, locked]) => <Field key={k} label={text}><input type={k === 'dob' ? 'date' : 'text'} disabled={!edit || locked} value={form[k] || ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })} /></Field>)}
+            {FIELDS.map(([k, text, locked]) => <Field key={k} label={text}><input type="text" disabled={!edit || locked} value={form[k] || ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })} /></Field>)}
           </div>
-        </Card>
-        <Card title="Account Information" icon={ShieldCheck}>
-          <Details items={[['User ID', me.data?.userId], ['Created', date(me.data?.joinedAt)], ['Account Status', 'Active']]} />
         </Card>
         <Card title="Security & Privacy" icon={Lock}><p>Password</p><PasswordButton /></Card>
       </div>
@@ -107,16 +103,6 @@ export function UserProfile() {
         <button className="btn" disabled={!edit} onClick={() => { setForm(me.data); setEdit(false); }}>Cancel</button>
         <button className="btn primary" disabled={!edit} onClick={save}>Save Changes →</button>
       </div>
-    </>
-  );
-}
-
-export function UserSettings() {
-  return (
-    <>
-      <Banner icon={Cog} title="Account" accent="Settings" text="Manage your password and account." />
-      <Card title="Security" icon={Lock}><Details items={[['Signed in as', getSession()?.email]]} /><PasswordButton /></Card>
-      <Card title="Personal details" icon={User}><p>Edit your name, mobile number and address on your profile.</p><Link className="btn" to="/user/profile">Open Profile</Link></Card>
     </>
   );
 }

@@ -38,7 +38,7 @@ export default function Layout({ role }) {
   const unread = items.filter((n) => !n.read).length;
   const markRead = async (ids) => { await Promise.all(ids.map((i) => api.markRead(i))); await load(); };
   const logout = () => { clearSession(); navigate('/'); };
-  const bottom = [['profile', role === 'user' ? 'User Profile' : 'Investigator Profile', User], ['settings', 'Settings', Settings]];
+  const bottom = [['profile', role === 'user' ? 'User Profile' : 'Investigator Profile', User], ...(role === 'user' ? [] : [['settings', 'Settings', Settings]])];
   const all = [...NAV[role], ...bottom];
   const current = all.find(([k]) => k === section)?.[1] || '';
   const title = section === 'dashboard' ? `${role === 'user' ? 'User' : 'Investigator'} Dashboard`

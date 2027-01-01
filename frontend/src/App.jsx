@@ -24,7 +24,6 @@ const USER = [
   ['notifications', page(notes, 'UserNotifications')],
   ['help', page(account, 'Help')],
   ['profile', page(account, 'UserProfile')],
-  ['settings', page(account, 'UserSettings')],
 ];
 const INVESTIGATOR = [
   ['dashboard', page(overview, 'Dashboard')],

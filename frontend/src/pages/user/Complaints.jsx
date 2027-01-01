@@ -223,8 +223,8 @@ export function UploadEvidence() {
         <Drop files={files} setFiles={setFiles} onError={setError} />
       </div>
       <Card title="Uploaded Evidence">
-        <Table head={['File Name', 'File Size', 'Upload Date', 'Status', 'Action']} empty={id ? 'No files uploaded yet.' : 'Select a complaint to see its evidence.'}
-          rows={evidence.map((e) => [e.evidenceId, e.fileName, fileSize(e.size), dateTime(e.uploadedAt), <Badge value="Uploaded" />,
+        <Table head={['File Name', 'File Size', 'Upload Date', 'Action']} empty={id ? 'No files uploaded yet.' : 'Select a complaint to see its evidence.'}
+          rows={evidence.map((e) => [e.evidenceId, e.fileName, fileSize(e.size), dateTime(e.uploadedAt),
             <button className="icon-btn" aria-label={`Delete ${e.fileName}`} onClick={() => remove(e)}><Trash2 size={16} /></button>])} />
       </Card>
       <Card title="Evidence Description">
