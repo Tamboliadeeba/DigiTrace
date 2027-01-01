@@ -7,7 +7,7 @@ import { buildReport } from './report.js';
 const notFound = () => new AppError(404, 'NOT_FOUND', 'Case not found.');
 
 const SELECT = `
-  SELECT k.id, k.case_id AS "caseId", k.status, k.suspect_source AS "suspectSource", c.complaint_id AS "complaintId", d.dataset_id AS "datasetId",
+  SELECT k.id, k.case_id AS "caseId", k.status, c.complaint_id AS "complaintId", d.dataset_id AS "datasetId",
          a.account_ref AS "accountReference", k.fraud_category AS "fraudCategory", r.risk_score AS "riskScore",
          i.investigator_id AS "assignedInvestigator",
          (SELECT count(*)::int FROM transactions t WHERE t.dataset_id = k.dataset_id) AS "transactionCount",
@@ -38,7 +38,9 @@ export async function caseDetails(db, caseId) {
   const { id, ...item } = await findCase(db, caseId);
   const complaint = (await db.query(
     `SELECT title, description, category, amount::float8 AS amount, to_char(incident_date, 'YYYY-MM-DD') AS "incidentDate",
-            transaction_id AS "transactionId", status
+            transaction_id AS "transactionId", status, to_char(transaction_date, 'YYYY-MM-DD') AS "transactionDate",
+            payment_method AS "paymentMethod", bank_name AS "bankName", recipient, recipient_name AS "recipientName",
+            recipient_upi_id AS "recipientUPIId", recipient_account_details AS "recipientAccountDetails"
      FROM complaints WHERE complaint_id = $1`, [item.complaintId])).rows[0] ?? null;
   return { ...item, complaint, history: await history(db, id) };
 }
@@ -75,44 +77,28 @@ const readRemark = (value) => {
   return remark || null;
 };
 
-// The suspect received the complaint's transaction. A manual choice is used only if that transaction is missing.
-async function findSuspect(client, datasetKey, transactionRef, chosen) {
-  const ref = (transactionRef ?? '').trim();
-  const paid = ref && (await client.query(
-    `SELECT t.to_account_id AS id, a.account_ref AS ref FROM transactions t JOIN accounts a ON a.id = t.to_account_id
-     WHERE t.dataset_id = $1 AND lower(t.transaction_ref) = lower($2)
-     ORDER BY (t.transaction_ref = $2) DESC, t.id LIMIT 1`, [datasetKey, ref])).rows[0];
-  if (paid) return { id: paid.id, source: 'COMPLAINT_TRANSACTION', note: `Suspect ${paid.ref} received the complaint's transaction ${ref}.` };
-  if (!chosen) {
-    throw new AppError(422, 'TRANSACTION_NOT_FOUND', "The complaint's transaction ID was not found in this dataset. Select the suspect account.");
-  }
-  const picked = (await client.query('SELECT id FROM accounts WHERE dataset_id = $1 AND account_ref = $2', [datasetKey, chosen])).rows[0];
-  if (!picked) throw new AppError(400, 'VALIDATION_ERROR', 'That account is not in this dataset.');
-  return { id: picked.id, source: 'MANUAL', note: `Suspect ${chosen} was selected manually. The complaint's transaction was not found.` };
-}
-
 export async function createCase(db, investigatorId, body = {}) {
   const complaintId = String(body.complaintId ?? '').trim();
   const datasetId = String(body.datasetId ?? '').trim();
   if (!complaintId || !datasetId) throw new AppError(400, 'VALIDATION_ERROR', 'complaintId and datasetId are required.');
-  const chosen = String(body.accountReference ?? '').trim().replaceAll('\u0000', '');
   const dataset = await findDatasetRow(db, datasetId);
   return inTransaction(db, investigatorId, async (client, investigatorKey) => {
     const complaint = (await client.query(
-      'SELECT id, category, title, transaction_id FROM complaints WHERE complaint_id = $1 FOR UPDATE', [complaintId])).rows[0];
+      'SELECT id, category, title FROM complaints WHERE complaint_id = $1 FOR UPDATE', [complaintId])).rows[0];
     if (!complaint) throw new AppError(404, 'NOT_FOUND', 'Complaint not found.');
-    const suspect = await findSuspect(client, dataset.id, complaint.transaction_id, chosen);
+    const top = (await client.query(
+      'SELECT account_id FROM latest_account_risk WHERE dataset_id = $1 ORDER BY risk_score DESC, account_id LIMIT 1', [dataset.id])).rows[0];
     let made;
     try {
       made = (await client.query(
-        `INSERT INTO cases (complaint_id, dataset_id, assigned_investigator_id, account_id, fraud_category, suspect_source)
-         VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, case_id AS "caseId", status`,
-        [complaint.id, dataset.id, investigatorKey, suspect.id, (complaint.category || complaint.title).slice(0, 100), suspect.source])).rows[0];
+        `INSERT INTO cases (complaint_id, dataset_id, assigned_investigator_id, account_id, fraud_category)
+         VALUES ($1, $2, $3, $4, $5) RETURNING id, case_id AS "caseId", status`,
+        [complaint.id, dataset.id, investigatorKey, top?.account_id ?? null, (complaint.category || complaint.title).slice(0, 100)])).rows[0];
     } catch (err) {
       if (err.code === '23505') throw new AppError(409, 'CASE_EXISTS', 'This complaint already has an open case.');
       throw err;
     }
-    await record(client, made.id, investigatorKey, made.caseId, 'CASE_CREATED', suspect.note);
+    await record(client, made.id, investigatorKey, made.caseId, 'CASE_CREATED');
     return { caseId: made.caseId, status: made.status };
   });
 }

@@ -3,6 +3,9 @@
 export const listAllComplaints = async (db, status) => (await db.query(`
   SELECT c.complaint_id AS "complaintId", u.name AS "userName", c.title, c.amount::float8 AS amount, c.status, c.category,
          to_char(c.incident_date, 'YYYY-MM-DD') AS "incidentDate", c.remark,
+         c.transaction_id AS "transactionId", to_char(c.transaction_date, 'YYYY-MM-DD') AS "transactionDate",
+         c.payment_method AS "paymentMethod", c.bank_name AS "bankName", c.recipient, c.recipient_name AS "recipientName",
+         c.recipient_upi_id AS "recipientUPIId", c.recipient_account_details AS "recipientAccountDetails",
          c.created_at AS "createdAt", c.updated_at AS "updatedAt",
          COALESCE((SELECT json_agg(json_build_object('evidenceId', e.evidence_id, 'fileName', e.original_name) ORDER BY e.id)
                    FROM evidence e WHERE e.complaint_id = c.id AND e.deleted_at IS NULL), '[]') AS evidence

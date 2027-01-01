@@ -129,7 +129,7 @@ describe('database schema', { skip: !url && 'TEST_DATABASE_URL is not set' }, ()
   });
 
   test('will not roll back a migration that holds data', async () => {
-    assert.equal(await rollback(db), '012_case_suspect_and_final_score.sql');
+    assert.equal(await rollback(db), '012_complaint_recipient_details.sql'); // empty here
     assert.equal(await rollback(db), '011_alert_history.sql');
     assert.equal(await rollback(db), '010_default_rules.sql');
     assert.equal(await rollback(db), '009_alerts_rules.sql'); // empty here

@@ -8,6 +8,7 @@ import { Badge, Banner, Card, Details, Field, Modal, Msg, Score, Select, Stats, 
 import { Bars, Donut, Lines } from '../../components/charts.jsx';
 import { latestDataset } from '../../dataset.js';
 import { ago, date, dateTime, money, save } from '../../format.js';
+import { paymentItems } from '../../complaint.js';
 
 const levels = (accounts) => ['HIGH', 'MEDIUM', 'LOW'].map((l) => ({ name: `${l[0]}${l.slice(1).toLowerCase()} Risk`, value: accounts.filter((a) => a.riskLevel === l).length }));
 
@@ -77,7 +78,7 @@ export function ComplaintReview() {
       </Card>
       {item && (
         <Modal title={`Review ${item.complaintId}`} onClose={() => setItem(null)}>
-          <Details items={[['Title', item.title], ['Description', item.description], ['Amount', money(item.amount)], ['Transaction ID', item.transactionId], ['Incident Date', date(item.incidentDate)], ['Evidence', item.evidence?.map((e) => e.fileName).join(', ') || 'None']]} />
+          <Details items={[['Title', item.title], ['Description', item.description], ['Amount', money(item.amount)], ['Transaction ID', item.transactionId], ...paymentItems(item), ['Incident Date', date(item.incidentDate)], ['Evidence', item.evidence?.map((e) => e.fileName).join(', ') || 'None']]} />
           <div className="stack">
             <Field label="Status"><Select value={next} onChange={setNext} options={[['SUBMITTED', 'Submitted'], ['UNDER_REVIEW', 'Under Review'], ['RESOLVED', 'Resolved'], ['REJECTED', 'Rejected']]} /></Field>
             <Field label="Remark"><textarea rows="2" value={remark} onChange={(e) => setRemark(e.target.value)} /></Field>

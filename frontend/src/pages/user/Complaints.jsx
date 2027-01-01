@@ -5,6 +5,7 @@ import { api } from '../../api/index.js';
 import { useLoad } from '../../hooks.js';
 import { Badge, Banner, Card, Details, Field, Modal, Msg, Select, Stats, Table } from '../../components/ui.jsx';
 import { date, dateTime, fileSize, money } from '../../format.js';
+import { paymentItems } from '../../complaint.js';
 
 const MAX = 5 * 1024 * 1024;
 const CATEGORIES = ['UPI Fraud', 'Unauthorized Transaction', 'Phishing', 'Fake Payment Request', 'Other'];
@@ -29,9 +30,19 @@ function Drop({ files, setFiles, onError }) {
   );
 }
 
-const EMPTY = { transactionId: '', transactionDate: '', amount: '', paymentMethod: '', bank: '', recipient: '', category: '', incidentDate: '', title: '', description: '' };
+const EMPTY = { transactionId: '', transactionDate: '', amount: '', paymentMethod: '', bankName: '', recipientName: '', recipientUPIId: '', recipientAccountDetails: '', category: '', incidentDate: '', title: '', description: '' };
 const DRAFT = 'digitrace.draft';
-const readDraft = () => { try { return { ...EMPTY, ...JSON.parse(localStorage.getItem(DRAFT)) }; } catch { return EMPTY; } };
+const readDraft = () => {
+  try {
+    // Drafts saved before this change used "bank" and "recipient".
+    const { bank, recipient = '', ...saved } = JSON.parse(localStorage.getItem(DRAFT)) || {};
+    const old = recipient.includes('@') ? { recipientUPIId: recipient } : { recipientAccountDetails: recipient };
+    return { ...EMPTY, ...(bank && { bankName: bank }), ...(recipient && old), ...saved };
+  } catch { return EMPTY; }
+};
+// Which recipient fields apply to the chosen payment method.
+const usesUpi = (method) => !['IMPS', 'NEFT', 'RTGS'].includes(method);
+const usesAccount = (method) => method !== 'UPI';
 
 export function SubmitComplaint() {
   const [form, setForm] = useState(readDraft);
@@ -62,6 +73,8 @@ export function SubmitComplaint() {
     try {
       if (!id) {
         const body = { ...form, title, amount: Number(form.amount), description: form.description.trim() };
+        if (!usesUpi(form.paymentMethod)) delete body.recipientUPIId;
+        if (!usesAccount(form.paymentMethod)) delete body.recipientAccountDetails;
         Object.keys(body).forEach((k) => body[k] === '' && delete body[k]);
         id = (await api.createComplaint(body)).complaintId;
         setCreated(id);
@@ -91,8 +104,10 @@ export function SubmitComplaint() {
           <Field label="Transaction Date"><input type="date" max={today} {...bind('transactionDate')} /></Field>
           <Field label="Transaction Amount (₹)"><input type="number" min="1" {...bind('amount')} placeholder="Enter amount" /></Field>
           {choose('paymentMethod', 'Payment Method', ['UPI', 'IMPS', 'NEFT', 'RTGS', 'Card', 'Other'])}
-          {choose('bank', 'Bank / Payment Provider', ['State Bank of India', 'HDFC Bank', 'ICICI Bank', 'Axis Bank', 'Paytm', 'PhonePe', 'Google Pay', 'Other'])}
-          <Field label="Recipient UPI ID / Account (optional)"><input {...bind('recipient')} placeholder="Enter UPI ID or account reference" /></Field>
+          {choose('bankName', 'Bank / Payment Provider', ['State Bank of India', 'HDFC Bank', 'ICICI Bank', 'Axis Bank', 'Paytm', 'PhonePe', 'Google Pay', 'Other'])}
+          <Field label="Recipient Name (optional)"><input {...bind('recipientName')} maxLength={200} placeholder="Enter recipient name" /></Field>
+          {usesUpi(form.paymentMethod) && <Field label="Recipient UPI ID (optional)"><input {...bind('recipientUPIId')} maxLength={100} placeholder="name@bank" /></Field>}
+          {usesAccount(form.paymentMethod) && <Field label="Recipient Account Details (optional)"><input {...bind('recipientAccountDetails')} maxLength={200} placeholder="Account number, IFSC or reference" /></Field>}
         </div>
       </Card>
       <Card title="2. Fraud Details">
@@ -169,7 +184,7 @@ export function MyComplaints() {
         <Modal title={full.complaintId || 'Complaint'} onClose={() => setFull(null)}>
           <Msg error={full.error} />
           {!full.error && <>
-            <Details items={[['Title', full.title], ['Amount', money(full.amount)], ['Transaction ID', full.transactionId], ['Incident Date', date(full.incidentDate)], ['Status', <Badge value={full.status} />], ['Description', full.description], ['Investigator remark', full.remark], ['Evidence', full.evidence?.map((e) => e.fileName).join(', ') || 'None']]} />
+            <Details items={[['Title', full.title], ['Amount', money(full.amount)], ['Transaction ID', full.transactionId], ...paymentItems(full), ['Incident Date', date(full.incidentDate)], ['Status', <Badge value={full.status} />], ['Description', full.description], ['Investigator remark', full.remark], ['Evidence', full.evidence?.map((e) => e.fileName).join(', ') || 'None']]} />
             <Link className="btn primary" to={`/user/evidence?complaint=${full.complaintId}`}>Add evidence</Link>
           </>}
         </Modal>

@@ -37,6 +37,12 @@ function date(value, label, required = false) {
   return result;
 }
 
+function upiId(value) {
+  const result = text(value, 'Recipient UPI ID', 100);
+  if (result && !/^[\w.-]+@[A-Za-z][A-Za-z0-9.-]*$/.test(result)) throw invalid('Recipient UPI ID must look like name@bank.');
+  return result;
+}
+
 function amount(value) {
   // A JSON number, above zero, with at most 2 decimals, that fits NUMERIC(14,2).
   if (typeof value !== 'number' || !(value > 0) || !/^\d{1,12}(\.\d{1,2})?$/.test(String(value))) {
@@ -57,7 +63,11 @@ export function checkComplaint(body) {
     transactionId: text(body.transactionId, 'Transaction ID', 100),
     transactionDate: date(body.transactionDate, 'Transaction date'),
     paymentMethod: choice(body.paymentMethod, 'Payment method', PAYMENT_METHODS),
-    bank: choice(body.bank, 'Bank', BANKS),
+    // "bank" and "recipient" are the older field names, still accepted.
+    bankName: choice(body.bankName ?? body.bank, 'Bank', BANKS),
     recipient: text(body.recipient, 'Recipient', 200),
+    recipientName: text(body.recipientName, 'Recipient name', 200),
+    recipientUPIId: upiId(body.recipientUPIId),
+    recipientAccountDetails: text(body.recipientAccountDetails, 'Recipient account details', 200),
   };
 }

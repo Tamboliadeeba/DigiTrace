@@ -25,7 +25,8 @@ describe('user complaints', { skip: !url && 'TEST_DATABASE_URL is not set' }, ()
     return { status: res.status, body: await res.json() };
   };
   const good = { title: 'UPI fraud', description: 'Synthetic test', amount: 50000.55, transactionId: 'TXN123', incidentDate: '2026-01-20',
-    transactionDate: '2026-01-20', category: 'UPI Fraud', paymentMethod: 'UPI', bank: 'HDFC Bank', recipient: 'test@upi' };
+    transactionDate: '2026-01-20', category: 'UPI Fraud', paymentMethod: 'UPI', bankName: 'HDFC Bank', recipientName: 'Test Recipient', recipientUPIId: 'test@upi',
+    recipientAccountDetails: 'TEST-ACCOUNT-REF' };
   const count = async () => (await db.query('SELECT count(*)::int AS n FROM complaints')).rows[0].n;
 
   before(async () => {
@@ -83,7 +84,7 @@ describe('user complaints', { skip: !url && 'TEST_DATABASE_URL is not set' }, ()
       { title: undefined }, { title: '   ' }, { description: undefined }, { description: 'x'.repeat(5001) },
       { amount: undefined }, { amount: 0 }, { amount: -5 }, { amount: '500' }, { amount: 1.234 }, { amount: 1e13 },
       { incidentDate: undefined }, { incidentDate: '2026-02-30' }, { incidentDate: '20-01-2026' }, { incidentDate: '2999-01-01' },
-      { category: 'Lottery' }, { paymentMethod: 'Cash' }, { bank: 'Unknown Bank' }, { title: 5 }, { recipient: ['a'] }, { title: 'a\u0000b' },
+      { category: 'Lottery' }, { paymentMethod: 'Cash' }, { bankName: 'Unknown Bank' }, { recipientUPIId: 'no-at-sign' }, { recipientName: 'x'.repeat(201) }, { title: 5 }, { recipient: ['a'] }, { title: 'a\u0000b' },
     ];
     for (const change of bad) {
       const res = await call('', { token: asha, body: { ...good, ...change } });
@@ -113,6 +114,24 @@ describe('user complaints', { skip: !url && 'TEST_DATABASE_URL is not set' }, ()
       assert.deepEqual(body.evidence, []);
       assert.ok(!('id' in body) && !('user_id' in body));
     }
+  });
+
+  test('stores each payment field in its own column', async () => {
+    const row = (await db.query(`SELECT bank_name, payment_method, recipient_name, recipient_upi_id, recipient_account_details,
+      to_char(transaction_date, 'YYYY-MM-DD') AS transaction_date FROM complaints WHERE complaint_id = 'CMP001'`)).rows[0];
+    assert.deepEqual(row, { bank_name: 'HDFC Bank', payment_method: 'UPI', recipient_name: 'Test Recipient',
+      recipient_upi_id: 'test@upi', recipient_account_details: 'TEST-ACCOUNT-REF', transaction_date: '2026-01-20' });
+  });
+
+  test('older complaints open with nulls, and older field names still work', async () => {
+    const old = (await call('/CMP002', { token: asha })).body;
+    for (const key of ['bankName', 'paymentMethod', 'recipient', 'recipientName', 'recipientUPIId', 'recipientAccountDetails', 'transactionDate']) {
+      assert.equal(old[key], null, key);
+    }
+    const { title, description, amount, incidentDate } = good;
+    const { body } = await call('', { token: asha, body: { title, description, amount, incidentDate, bank: 'Axis Bank', recipient: 'old-ref' } });
+    const saved = (await call(`/${body.complaintId}`, { token: asha })).body;
+    assert.deepEqual([saved.bankName, saved.recipient], ['Axis Bank', 'old-ref']);
   });
 
   test('lists evidence metadata but not removed files', async () => {

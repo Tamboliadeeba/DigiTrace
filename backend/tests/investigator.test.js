@@ -60,6 +60,13 @@ describe('investigator complaint review', { skip: !url && 'TEST_DATABASE_URL is 
       [['CMP002', 'Ravi', 100], ['CMP001', 'Asha', 50000]]);
   });
 
+  test('lists the payment fields', async () => {
+    const [first] = (await call('/investigator/complaints')).body.complaints;
+    for (const key of ['bankName', 'paymentMethod', 'recipientName', 'recipientUPIId', 'recipientAccountDetails', 'transactionDate']) {
+      assert.equal(first[key], null, key);
+    }
+  });
+
   test('allows investigators only', async () => {
     for (const [token, expected] of [[null, 401], ['bad', 401], [asha, 403]]) {
       assert.equal((await call('/investigator/complaints', { token })).status, expected);

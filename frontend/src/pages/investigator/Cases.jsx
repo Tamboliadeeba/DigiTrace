@@ -6,44 +6,12 @@ import { useLoad } from '../../hooks.js';
 import { Badge, Banner, Card, Details, Field, Modal, Msg, Score, Select, Stats, Table } from '../../components/ui.jsx';
 import { latestDataset } from '../../dataset.js';
 import { date, dateTime, label, money, save } from '../../format.js';
+import { paymentItems } from '../../complaint.js';
 import NetworkGraph from './NetworkGraph.jsx';
 
 const levelOf = (s) => (s == null ? '' : s >= 70 ? 'HIGH' : s >= 40 ? 'MEDIUM' : 'LOW');
 const Level = ({ score }) => (score == null ? <Badge value="NOT_SCORED" text="NOT SCORED" /> : <Badge value={levelOf(score)} text={levelOf(score)} />);
 const CHANGE = { CASE_CLOSED: ['OPEN', 'CLOSED'], CASE_REOPENED: ['CLOSED', 'OPEN'] };
-
-// Also used by the Dashboard, which passes the complaint being reviewed.
-export function CreateCaseForm({ complaintId }) {
-  const navigate = useNavigate();
-  const [error, setError] = useState('');
-  const [manual, setManual] = useState(null); // accounts to choose from when the transaction is missing
-  const queue = useLoad(() => (complaintId ? Promise.resolve(null) : api.reviewQueue()), [complaintId]);
-
-  async function create(e) {
-    e.preventDefault();
-    const body = Object.fromEntries(new FormData(e.target));
-    setError('');
-    try { const made = await api.createCase(body); navigate(`/investigator/cases/${made.caseId}`); }
-    catch (err) {
-      setError(err.message);
-      if (err.status === 422) {
-        try { setManual((await api.results(body.datasetId.trim())).accounts); }
-        catch (failed) { setError(`Analysed accounts could not be loaded. ${failed.message}`); }
-      }
-    }
-  }
-
-  return (
-    <form className="stack" onSubmit={create} onChange={(e) => { if (e.target.name !== 'accountReference') setManual(null); }}>
-      {complaintId ? <input type="hidden" name="complaintId" value={complaintId} />
-        : <Field label="Complaint"><select name="complaintId" required><option value="">Choose a complaint</option>{(queue.data?.complaints || []).map((c) => <option key={c.complaintId} value={c.complaintId}>{c.complaintId} – {c.userName}</option>)}</select></Field>}
-      <Field label="Dataset ID"><input name="datasetId" required defaultValue={latestDataset() === 'latest' ? '' : latestDataset()} placeholder="e.g. DS001" /></Field>
-      {manual && <Field label="Suspect account (manual selection)"><select name="accountReference" required><option value="">Choose an account</option>{manual.map((a) => <option key={a.accountId} value={a.accountId}>{a.accountId}{a.riskScore != null && ` (score ${a.riskScore})`}</option>)}</select></Field>}
-      <Msg error={error || queue.error} />
-      <button className="btn primary">Create Case</button>
-    </form>
-  );
-}
 
 export function Cases() {
   const [params] = useSearchParams();
@@ -53,6 +21,8 @@ export function Cases() {
   const [f, setF] = useState(blank);
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v?.target ? v.target.value : v }));
   const [creating, setCreating] = useState(false);
+  const [error, setError] = useState('');
+  const queue = useLoad(() => (creating ? api.reviewQueue() : Promise.resolve(null)), [creating]);
   const all = list.data || [];
   const term = f.q.trim().toLowerCase();
   const rows = all.filter((c) => (!term || `${c.caseId} ${c.accountReference || ''} ${c.complaintId}`.toLowerCase().includes(term))
@@ -60,10 +30,16 @@ export function Cases() {
   const n = (test) => (list.data ? all.filter(test).length : null);
   const open = (id) => navigate(`/investigator/cases/${id}`);
 
+  async function create(e) {
+    e.preventDefault();
+    try { const made = await api.createCase(Object.fromEntries(new FormData(e.target))); open(made.caseId); }
+    catch (err) { setError(err.message); }
+  }
+
   return (
     <>
       <Banner icon={Folder} title="Investigation" accent="Cases" text="Manage, monitor and investigate suspicious financial activities.">
-        <button className="btn primary" onClick={() => setCreating(true)}><Plus size={16} />Create New Case</button>
+        <button className="btn primary" onClick={() => { setError(''); setCreating(true); }}><Plus size={16} />Create New Case</button>
       </Banner>
       <Stats items={[[FileText, n(() => true), 'Total Cases'], [Folder, n((c) => c.status === 'OPEN'), 'Active Cases'], [Search, n((c) => c.status === 'OPEN' && c.riskScore >= 70), 'High-Risk Open'], [CheckCircle2, n((c) => c.status === 'CLOSED'), 'Resolved Cases', true]]} />
       <div className="filters">
@@ -77,12 +53,17 @@ export function Cases() {
       <Card title="All Investigation Cases" icon={FileText}>
         <Table head={['Case ID', 'Suspect Account', 'Fraud Category', 'Risk Score', 'Risk Level', 'Case Status', 'Created Date', 'Action']} onRow={open}
           empty={list.loading ? 'Loading…' : all.length ? 'No cases match these filters.' : 'No cases yet.'}
-          rows={rows.map((c) => [c.caseId, c.caseId, c.accountReference ? `${c.accountReference}${c.suspectSource === 'MANUAL' ? ' (manual)' : ''}` : '—', c.fraudCategory || '—', <Score value={c.riskScore} />, <Level score={c.riskScore} />, <Badge value={c.status} />, date(c.createdAt),
+          rows={rows.map((c) => [c.caseId, c.caseId, c.accountReference || '—', c.fraudCategory || '—', <Score value={c.riskScore} />, <Level score={c.riskScore} />, <Badge value={c.status} />, date(c.createdAt),
             <button className="btn small">View Details</button>])} />
       </Card>
       {creating && (
         <Modal title="Create New Case" onClose={() => setCreating(false)}>
-          <CreateCaseForm />
+          <form className="stack" onSubmit={create}>
+            <Field label="Complaint"><select name="complaintId" required><option value="">Choose a complaint</option>{(queue.data?.complaints || []).map((c) => <option key={c.complaintId} value={c.complaintId}>{c.complaintId} – {c.userName}</option>)}</select></Field>
+            <Field label="Dataset ID"><input name="datasetId" required defaultValue={latestDataset() === 'latest' ? '' : latestDataset()} placeholder="e.g. DS001" /></Field>
+            <Msg error={error || queue.error} />
+            <button className="btn primary">Create Case</button>
+          </form>
         </Modal>
       )}
     </>
@@ -171,7 +152,7 @@ export function CaseDetails() {
         <button className="btn" onClick={() => api.casePdf(c.caseId).then((b) => save(b, `${c.caseId}-report.pdf`), (e) => setError(e.message))}>Download PDF</button>
       </div>
       <Card title={c.caseId} icon={Folder} action={<Badge value={c.status} />}>
-        <Details items={[['Fraud Category', c.fraudCategory], ['Suspect Account', c.accountReference], ['Selected by', { MANUAL: 'Investigator (manual)', COMPLAINT_TRANSACTION: 'Complaint transaction' }[c.suspectSource]], ['Risk Score', <Score value={c.riskScore} />], ['Risk Level', <Level score={c.riskScore} />],
+        <Details items={[['Fraud Category', c.fraudCategory], ['Suspect Account', c.accountReference], ['Risk Score', <Score value={c.riskScore} />], ['Risk Level', <Level score={c.riskScore} />],
           ['Money received', money(account?.totalIn)], ['Money sent', money(account?.totalOut)], ['Dataset', c.datasetId], ['Investigator', c.assignedInvestigator], ['Created', dateTime(c.createdAt)]]} />
       </Card>
       <div className="grid three">
@@ -181,7 +162,7 @@ export function CaseDetails() {
             : account && (account.reasons?.length ? <ul className="reasons">{account.reasons.map((r) => <li key={r}>{r}</li>)}</ul> : <p>The analysis recorded no specific reasons for this account.</p>)}
         </Card>
         <Card title="Linked Complaint">
-          {k ? <><Details items={[['Complaint', c.complaintId], ['Title', k.title], ['Category', k.category], ['Amount', money(k.amount)], ['Incident date', date(k.incidentDate)], ['Transaction ID', k.transactionId], ['Status', label(k.status)]]} /><p>{k.description}</p></>
+          {k ? <><Details items={[['Complaint', c.complaintId], ['Title', k.title], ['Category', k.category], ['Amount', money(k.amount)], ['Incident date', date(k.incidentDate)], ['Transaction ID', k.transactionId], ...paymentItems(k), ['Status', label(k.status)]]} /><p>{k.description}</p></>
             : <p>Complaint details are not available.</p>}
         </Card>
       </div>
