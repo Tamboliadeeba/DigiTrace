@@ -4,6 +4,7 @@ import { requireAuth, requireRole } from '../middleware/authMiddleware.js';
 import { readDatasetUpload } from '../middleware/datasetUpload.js';
 import { localStorage } from '../storage/localStorage.js';
 import { accountDetails, findDatasetRow, graph, listAccounts } from '../repositories/analysisViews.js';
+import { accountResults } from '../repositories/accountResults.js';
 import { datasetDetails } from '../services/datasets.js';
 
 export function datasetRoutes(config, db) {
@@ -23,6 +24,10 @@ export function datasetRoutes(config, db) {
   router.get('/:datasetId/accounts/:accountId', ...investigator, async (req, res) => {
     const dataset = await findDatasetRow(db, req.params.datasetId);
     res.json(await accountDetails(db, dataset.id, req.params.accountId));
+  });
+  router.get('/:datasetId/results', ...investigator, async (req, res) => {
+    const dataset = await findDatasetRow(db, req.params.datasetId);
+    res.json({ accounts: await accountResults(db, dataset.id) });
   });
   router.get('/:datasetId/graph', ...investigator, async (req, res) => {
     res.json(await graph(db, (await findDatasetRow(db, req.params.datasetId)).id));

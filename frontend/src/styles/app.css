@@ -99,6 +99,7 @@ tbody tr:hover, tr.selected { background: #1769aa33; }
 .badge { display: inline-block; border-radius: 99px; padding: 2px 11px; font-size: 11.5px; font-weight: 700; border: 1px solid; white-space: nowrap; }
 .badge.blue { color: var(--cyan); background: #1769aa55; } .badge.green { color: var(--green); background: #14532d88; }
 .badge.gold { color: var(--deep); background: var(--gold); border-color: var(--gold); } .badge.red { color: var(--red); background: #5b112288; } .badge.pale { color: var(--deep); background: var(--lightblue); }
+.badge.muted { color: var(--lightblue); border-style: dashed; }
 .filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .filters > input, .filters > select { flex: 1 1 150px; max-width: 260px; }
 .filters label:not(.btn) { display: flex; align-items: center; gap: 6px; color: var(--lightblue); font-size: 12px; }

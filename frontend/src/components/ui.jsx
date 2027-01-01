@@ -36,7 +36,7 @@ export function Card({ title, icon: Icon, action, className = '', children }) {
   );
 }
 
-const TONE = { RESOLVED: 'green', CLOSED: 'green', Read: 'green', Uploaded: 'green', SUBMITTED: 'gold', REJECTED: 'red', HIGH: 'gold', MEDIUM: 'blue', LOW: 'pale', INFO: 'blue', OPEN: 'blue' };
+const TONE = { RESOLVED: 'green', CLOSED: 'green', Read: 'green', Uploaded: 'green', SUBMITTED: 'gold', REJECTED: 'red', HIGH: 'gold', MEDIUM: 'blue', LOW: 'pale', INFO: 'blue', OPEN: 'blue', NOT_SCORED: 'muted' };
 export const Badge = ({ value, text }) => <span className={`badge ${TONE[value] || 'blue'}`}>{text || (value === value?.toUpperCase() ? label(value) : value)}</span>;
 export const Score = ({ value, level }) => (value == null ? '—' : <span className={`badge ${TONE[level || (value >= 70 ? 'HIGH' : value >= 40 ? 'MEDIUM' : 'LOW')]}`}>{value}/100</span>);
 

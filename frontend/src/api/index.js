@@ -31,6 +31,7 @@ export const api = {
   // The contract filters by one risk level, so all three are requested.
   allAccounts: async (ds) => ({ accounts: (await Promise.all(['HIGH', 'MEDIUM', 'LOW'].map((r) => api.accounts(ds, r)))).flatMap((d) => d.accounts) }),
   account: (ds, acc) => request(`/datasets/${id(ds)}/accounts/${id(acc)}`),
+  results: (ds) => request(`/datasets/${id(ds)}/results`),
   graph: (ds) => request(`/datasets/${id(ds)}/graph`),
 
   createCase: (body) => post('/cases', body),

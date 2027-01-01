@@ -8,6 +8,7 @@ import { Banner, Card, Details, Modal, Msg, Score, Select, Stats, Table } from '
 import { Bars, Donut, Lines } from '../../components/charts.jsx';
 import { latestDataset, rememberDataset } from '../../dataset.js';
 import { date, dateTime, money } from '../../format.js';
+import AccountResults from './AccountResults.jsx';
 
 const sum = (list) => list.reduce((s, e) => s + e.amount, 0);
 const group = (list, key) => list.reduce((m, x) => { (m[key(x)] ||= []).push(x); return m; }, {});
@@ -61,7 +62,7 @@ function useDataset() {
       <Msg error={problem || state.error} />
     </>
   );
-  return { ...data, id: data.info?.datasetId || id, bar };
+  return { ...data, id: data.info?.datasetId || id, bar, busy, loading: state.loading };
 }
 
 const riskOf = (accounts) => Object.fromEntries(accounts.map((a) => [a.accountId, a]));
@@ -88,6 +89,7 @@ export function Transactions() {
     <>
       <Banner icon={BarChart3} title="Transaction" accent="Analysis" text="Analyse transaction patterns, identify unusual activity and examine suspicious money movements." />
       {d.bar}
+      <AccountResults key={d.info?.datasetId} info={d.info} busy={d.busy} loading={d.loading} />
       <Stats items={[[ArrowLeftRight, rows.length, 'Total Transactions'], [Flag, flagged.length, 'Flagged Transactions'], [IndianRupee, money(sum(flagged)), 'Suspicious Amount'], [AlertTriangle, d.accounts.filter((a) => a.riskLevel === 'HIGH').length, 'High-Risk Accounts', true]]} />
       <div className="filters">
         <input aria-label="Transaction ID" placeholder="Transaction ID…" value={f.id} onChange={set('id')} />
