@@ -27,7 +27,12 @@ export async function accountDetails(db, datasetKey, accountId) {
     `SELECT a.account_ref AS "accountId", r.risk_score AS "riskScore", r.risk_level AS "riskLevel",
             COALESCE(r.total_in, (SELECT sum(amount) FROM transactions WHERE to_account_id = a.id), 0)::float8 AS "totalIn",
             COALESCE(r.total_out, (SELECT sum(amount) FROM transactions WHERE from_account_id = a.id), 0)::float8 AS "totalOut",
-            COALESCE((SELECT json_agg(e.explanation ORDER BY e.id) FROM risk_explanations e WHERE e.risk_result_id = r.id), '[]') AS reasons
+            COALESCE((SELECT json_agg(x.explanation ORDER BY x.grp, x.rank, x.key) FROM (
+                 SELECT 0 AS grp, CASE t.severity WHEN 'CRITICAL' THEN 0 WHEN 'HIGH' THEN 1 ELSE 2 END AS rank, t.rule_id AS key, t.explanation
+                 FROM rule_evaluation_results v JOIN triggered_rules t ON t.evaluation_id = v.id
+                 JOIN datasets d ON d.dataset_id = v.dataset_id WHERE d.id = a.dataset_id AND v.account_id = a.account_ref
+                 UNION ALL
+                 SELECT 1, e.id, '', e.explanation FROM risk_explanations e WHERE e.risk_result_id = r.id) x), '[]') AS reasons
      FROM accounts a LEFT JOIN latest_account_risk r ON r.account_id = a.id
      WHERE a.dataset_id = $1 AND a.account_ref = $2`, [datasetKey, accountId])).rows[0];
   if (!account) throw new AppError(404, 'NOT_FOUND', 'Account not found.');

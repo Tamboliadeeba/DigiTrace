@@ -24,7 +24,8 @@ class Rules(unittest.TestCase):
         out, result = run(SPLIT)
         self.assertIn("BR003", ids(result))
         self.assertEqual(out["accounts"][0]["riskScore"], 30)
-        self.assertEqual(result["combinedScore"], 50)  # one group, counted once
+        self.assertEqual(result["combinedLevel"], "HIGH")  # strong forwarding
+        self.assertGreaterEqual(result["combinedScore"], 70)
 
     def test_disabled(self):
         rules = copy.deepcopy(DEFAULT_RULES)

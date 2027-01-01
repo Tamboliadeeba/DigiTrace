@@ -5,6 +5,7 @@ import { api } from '../../api/index.js';
 import { Banner, Card, Details } from '../../components/ui.jsx';
 import { rememberDataset } from '../../dataset.js';
 import './UploadScore.css';
+import AccountResults from './AccountResults.jsx';
 
 const COLUMNS = ['transaction_id', 'from_account', 'to_account', 'amount', 'timestamp'];
 const KEY = 'digitrace.upload'; // lets this page resume after the investigator visits another one
@@ -160,6 +161,7 @@ export function UploadScore() {
           {!info && <p className="hint">{datasetId ? 'Checking the last upload…' : 'Upload a file to start the analysis.'}</p>}
         </Card>
       </div>
+      {done && <AccountResults key={datasetId} info={info} busy="" loading={false} />}
     </>
   );
 }

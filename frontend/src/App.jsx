@@ -28,6 +28,7 @@ const USER = [
 ];
 const INVESTIGATOR = [
   ['dashboard', page(overview, 'Dashboard')],
+  ['upload', page(() => import('./pages/investigator/UploadScore.jsx'), 'UploadScore')],
   ['complaints', page(overview, 'ComplaintReview')],
   ['cases', page(cases, 'Cases')],
   ['cases/:caseId', page(cases, 'CaseDetails')],

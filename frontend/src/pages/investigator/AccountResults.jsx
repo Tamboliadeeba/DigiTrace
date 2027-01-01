@@ -15,7 +15,7 @@ const level = (a) => (scored(a) ? <Badge value={a.riskLevel} text={a.riskLevel} 
 function explain(a) {
   if (a.summary.transactionCount <= 1) return 'Not scored: this account has only one transaction.';
   if (!scored(a)) return 'Not scored: this analysis returned no score for the account.';
-  if (a.reasons.length) return `Scored ${a.riskScore} out of 100 (${a.riskLevel.toLowerCase()} risk). The values below are unusual for this account.`;
+  if (a.reasons.length) return `Scored ${a.riskScore} out of 100 (${a.riskLevel.toLowerCase()} risk). The reasons below explain the score.`;
   return `Scored ${a.riskScore} out of 100 (${a.riskLevel.toLowerCase()} risk). The analysis returned no specific reasons.`;
 }
 
@@ -29,9 +29,10 @@ function ResultDetails({ account: a, onClose }) {
       <p>{explain(a)}</p>
       {a.reasons.length > 0 && <ul className="reasons">{a.reasons.map((r) => <li key={r}>{r}</li>)}</ul>}
       <h4>Matched fraud rules</h4>
+      {a.businessRules?.length > 0 && <ul className="reasons">{a.businessRules.map((r) => <li key={r.ruleId}><b>{r.ruleId}:</b> {r.explanation}</li>)}</ul>}
       {a.ruleFindings.length
         ? <ul className="reasons">{a.ruleFindings.map((f) => <li key={f.code}><b>{f.code.replace(/_/g, ' ')}:</b> {f.reason}</li>)}</ul>
-        : <p>No fraud rules matched.</p>}
+        : !a.businessRules?.length && <p>No fraud rules matched.</p>}
       <h4>Activity</h4>
       <Details items={[['Incoming transactions', s.incomingCount], ['Outgoing transactions', s.outgoingCount],
         ['Counterparties', s.uniqueCounterparties], ['First transaction', dateTime(s.firstTransactionAt)], ['Last transaction', dateTime(s.lastTransactionAt)]]} />

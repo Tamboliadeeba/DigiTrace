@@ -88,14 +88,24 @@ def level(score):
 
 
 def assess(ml_score, triggered):
-    """Strongest rule per group counts once. One group alone cannot raise a score to HIGH."""
+    """Strongest rule per group counts once. One group alone cannot raise a score to HIGH,
+    except a HIGH or CRITICAL money-forwarding match."""
     groups = {}
     for r in triggered:
         groups[r["group"]] = max(groups.get(r["group"], 0), POINTS[r["severity"]])
     combined = None
     if ml_score is not None:
         combined = min(100, ml_score + min(40, sum(groups.values())))
-        if len(groups) < 2 and ml_score < 70:
+        forward = next((r for r in triggered if r["group"] == "flow" and POINTS[r["severity"]] >= POINTS["HIGH"]), None)
+        if forward:
+            # High starts at 70; each further matched rule is extra evidence.
+            combined = max(combined, min(100, 70 + 5 * (len(triggered) - 1)))
+            seen = forward.get("observed", {})
+            note = " This strong money-forwarding pattern places the account in High risk."
+            if "destinations" in seen:
+                note = f" Received INR {seen['received']:,.0f}, then sent INR {seen['sent']:,.0f} to {seen['destinations']} accounts." + note
+            triggered = [{**r, "explanation": r["explanation"] + note} if r is forward else r for r in triggered]
+        elif len(groups) < 2 and ml_score < 70:
             combined = min(combined, 69)
     return {
         "triggeredCount": len(triggered),

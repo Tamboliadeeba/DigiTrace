@@ -3,7 +3,7 @@ import { findInvestigatorKey } from '../repositories/investigator.js';
 import { saveModelVersion, saveRiskResults, setJobModel } from '../repositories/riskResults.js';
 import { AppError } from '../utils/AppError.js';
 import { AnalysisError, requestAnalysis } from './analysisClient.js';
-import { afterAnalysis } from './signals.js';
+import { afterAnalysis, applyRules } from './signals.js';
 
 async function inTransaction(db, work) {
   const client = await db.connect();
@@ -48,6 +48,7 @@ export async function runAnalysis(db, config, job) {
     if (!transactions.length) throw new AnalysisError('The dataset has no stored transactions.');
     const result = await requestAnalysis(config, job.datasetId, transactions);
     outcome = { datasetId: job.datasetId, status: 'COMPLETED', result, transactions };
+    outcome.ruleAccounts = await applyRules(db, config, outcome);
     await inTransaction(db, async (client) => {
       if (!await finishJob(client, job.id, job.datasetKey, 'COMPLETED')) return;
       await saveResult(client, job.id, result);

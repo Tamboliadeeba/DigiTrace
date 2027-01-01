@@ -50,8 +50,12 @@ export async function buildReport(db, item) {
   if (dataset && item.accountReference) {
     result = (await db.query(
       `SELECT r.risk_score AS "riskScore", r.risk_level AS "riskLevel",
-              COALESCE((SELECT json_agg(e.explanation ORDER BY (e.rule_code IS NULL), e.id)
-                        FROM risk_explanations e WHERE e.risk_result_id = r.id), '[]') AS reasons
+              COALESCE((SELECT json_agg(x.explanation ORDER BY x.grp, x.rank, x.key) FROM (
+                 SELECT 0 AS grp, CASE t.severity WHEN 'CRITICAL' THEN 0 WHEN 'HIGH' THEN 1 ELSE 2 END AS rank, t.rule_id AS key, t.explanation
+                 FROM rule_evaluation_results v JOIN triggered_rules t ON t.evaluation_id = v.id
+                 JOIN datasets d ON d.dataset_id = v.dataset_id WHERE d.id = a.dataset_id AND v.account_id = a.account_ref
+                 UNION ALL
+                 SELECT 1, e.id, '', e.explanation FROM risk_explanations e WHERE e.risk_result_id = r.id) x), '[]') AS reasons
        FROM latest_account_risk r JOIN accounts a ON a.id = r.account_id
        WHERE r.dataset_id = $1 AND a.account_ref = $2`, [dataset.id, item.accountReference])).rows[0] ?? {};
     transactions = await listTransactions(db, dataset.id);

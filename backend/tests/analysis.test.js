@@ -34,6 +34,7 @@ describe('dataset analysis', { skip: !url && 'TEST_DATABASE_URL is not set' }, (
   };
   // Answers like the Python service, once the test releases it.
   const reply = (req, res) => {
+    if (req.url === '/internal/rules') return req.resume().on('end', () => res.end('{"accounts":[]}'));
     let text = '';
     req.on('data', (chunk) => { text += chunk; });
     req.on('end', async () => {
