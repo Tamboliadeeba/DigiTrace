@@ -1,8 +1,8 @@
 // Investigation cases and their PDF report.
-import { randomBytes } from 'node:crypto';
-import { findDatasetRow, listTransactions } from '../repositories/analysisViews.js';
+import { findDatasetRow } from '../repositories/analysisViews.js';
 import { findInvestigatorKey } from '../repositories/investigator.js';
 import { AppError } from '../utils/AppError.js';
+import { buildReport } from './report.js';
 
 const notFound = () => new AppError(404, 'NOT_FOUND', 'Case not found.');
 
@@ -36,7 +36,13 @@ async function findCase(db, caseId) {
 
 export async function caseDetails(db, caseId) {
   const { id, ...item } = await findCase(db, caseId);
-  return { ...item, history: await history(db, id) };
+  const complaint = (await db.query(
+    `SELECT title, description, category, amount::float8 AS amount, to_char(incident_date, 'YYYY-MM-DD') AS "incidentDate",
+            transaction_id AS "transactionId", status, to_char(transaction_date, 'YYYY-MM-DD') AS "transactionDate",
+            payment_method AS "paymentMethod", bank_name AS "bankName", recipient, recipient_name AS "recipientName",
+            recipient_upi_id AS "recipientUPIId", recipient_account_details AS "recipientAccountDetails"
+     FROM complaints WHERE complaint_id = $1`, [item.complaintId])).rows[0] ?? null;
+  return { ...item, complaint, history: await history(db, id) };
 }
 
 async function inTransaction(db, investigatorId, work) {
@@ -124,6 +130,9 @@ export async function updateCase(db, investigatorId, caseId, body = {}) {
   return inTransaction(db, investigatorId, async (client, investigatorKey) => {
     const current = (await client.query('SELECT status FROM cases WHERE id = $1 FOR UPDATE', [id])).rows[0];
     if (current.status === body.status && !remark) return { caseId, status: current.status };
+    if (current.status !== body.status && !remark) {
+      throw new AppError(400, 'VALIDATION_ERROR', 'A remark is required to close or reopen a case.');
+    }
     const action = current.status === body.status ? 'CASE_UPDATED' : body.status === 'CLOSED' ? 'CASE_CLOSED' : 'CASE_REOPENED';
     try {
       await client.query(
@@ -138,33 +147,12 @@ export async function updateCase(db, investigatorId, caseId, body = {}) {
   });
 }
 
+export const caseReportPreview = async (db, caseId) => buildReport(db, await findCase(db, caseId));
+
 export async function caseReport(db, config, investigatorId, caseId) {
-  const { id, ...item } = await findCase(db, caseId);
+  const item = await findCase(db, caseId);
   if (!config.analysisUrl) throw new AppError(503, 'REPORT_UNAVAILABLE', 'The report service is not set up.');
-  const complaint = (await db.query(
-    `SELECT complaint_id AS "complaintId", title, description, category, amount::float8 AS amount,
-            to_char(incident_date, 'YYYY-MM-DD') AS "incidentDate", transaction_id AS "transactionId", status
-     FROM complaints WHERE complaint_id = $1`, [item.complaintId])).rows[0];
-  const dataset = (await db.query(
-    `SELECT d.id, d.dataset_id AS "datasetId", d.status, d.original_filename AS filename, d.uploaded_at AS "uploadedAt",
-            i.investigator_id AS "uploadedBy", d.processing_completed_at AS "completedAt"
-     FROM datasets d JOIN investigators i ON i.id = d.uploaded_by WHERE d.dataset_id = $1`, [item.datasetId])).rows[0];
-  if (dataset?.status !== 'COMPLETED') throw new AppError(409, 'NOT_ANALYSED', 'Run the dataset analysis before making a report.');
-  const accounts = (await db.query(
-    `SELECT a.account_ref AS "accountId", r.risk_score AS "riskScore", r.risk_level AS "riskLevel",
-            COALESCE((SELECT json_agg(e.explanation ORDER BY e.id) FROM risk_explanations e WHERE e.risk_result_id = r.id), '[]') AS reasons
-     FROM latest_account_risk r JOIN accounts a ON a.id = r.account_id WHERE r.dataset_id = $1`, [dataset.id])).rows;
-  if (!accounts.length) throw new AppError(409, 'NOT_ANALYSED', 'No risk scores yet. Train the model and run the analysis again.');
-  const transactions = (await listTransactions(db, dataset.id)).map((t) => ({
-    transaction_id: t.id, from_account: t.source, to_account: t.target, amount: t.amount, timestamp: t.timestamp,
-  }));
-  const { id: datasetKey, ...datasetInfo } = dataset;
-  const now = new Date();
-  const payload = {
-    case: item, complaint, dataset: datasetInfo, accounts, transactions, history: await history(db, id),
-    reportId: `RPT-${caseId}-${now.getTime()}-${randomBytes(3).toString('hex').toUpperCase()}`,
-    generatedAt: now.toISOString(), requestedBy: investigatorId,
-  };
+  const payload = await buildReport(db, item);
   let response, bytes;
   try {
     response = await fetch(`${config.analysisUrl}/internal/report`, {
@@ -180,6 +168,6 @@ export async function caseReport(db, config, investigatorId, caseId) {
     console.error(`Report for ${caseId} failed (${response.status}): ${bytes.toString().slice(0, 300)}`);
     throw new AppError(502, 'REPORT_FAILED', 'The report could not be generated.');
   }
-  await inTransaction(db, investigatorId, (client, key) => record(client, id, key, caseId, 'REPORT_GENERATED'));
+  await inTransaction(db, investigatorId, (client, key) => record(client, item.id, key, caseId, 'REPORT_GENERATED'));
   return bytes;
 }
