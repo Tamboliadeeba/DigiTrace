@@ -71,7 +71,7 @@ export function Alerts() {
       <Stats items={[[FileText, f.items.length, 'Total Alerts'], [Mail, f.unread, 'Unread Alerts'], [AlertTriangle, of('HIGH'), 'Critical Alerts', true]]} />
       <Filters f={f} tabs={['All', 'Unread', 'Critical']} />
       <div className="grid three-one">
-        <Card title="Recent Alerts" icon={Bell}><Feed f={f} to="/investigator/complaints" /></Card>
+        <Card title="Recent Alerts" icon={Bell}><Feed f={f} to="/investigator/dashboard" /></Card>
         <Card title="Alert Summary"><Donut data={[{ name: 'High priority', value: of('HIGH') }, { name: 'Medium priority', value: of('MEDIUM') }, { name: 'Informational', value: f.items.length - of('HIGH') - of('MEDIUM') }]} /></Card>
       </div>
     </>

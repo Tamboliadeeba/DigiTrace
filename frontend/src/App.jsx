@@ -12,7 +12,6 @@ const account = () => import('./pages/user/Account.jsx');
 const notes = () => import('./pages/Notifications.jsx');
 const manage = () => import('./pages/investigator/Manage.jsx');
 
-const sections = () => import('./pages/investigator/Sections.jsx');
 const cases = () => import('./pages/investigator/Cases.jsx');
 const signals = () => import('./pages/investigator/Signals.jsx');
 
@@ -25,16 +24,12 @@ const USER = [
   ['help', page(account, 'Help')],
   ['profile', page(account, 'UserProfile')],
 ];
-// Old page addresses keep working: they open the matching view and keep their query.
-const moved = (path, view) => () => {
-  const params = new URLSearchParams(useLocation().search);
-  if (view) params.set('view', view);
-  return <Navigate to={`/investigator/${path}?${params}`} replace />;
-};
+// Old page addresses keep working: they open the tab that replaced them and keep their query.
+const moved = (path) => () => <Navigate to={`/investigator/${path}${useLocation().search}`} replace />;
 const INVESTIGATOR = [
   ['dashboard', page(() => import('./pages/investigator/Dashboard.jsx'), 'Dashboard')],
-  ['upload', page(sections, 'UploadSection')],
-  ['cases', page(sections, 'CasesSection')],
+  ['upload', page(() => import('./pages/investigator/UploadScore.jsx'), 'UploadScore')],
+  ['cases', page(cases, 'Cases')],
   ['cases/:caseId', page(cases, 'CaseDetails')],
   ['reports', page(() => import('./pages/investigator/Report.jsx'), 'Report')],
   ['alerts', page(signals, 'RiskAlerts')],
@@ -44,10 +39,10 @@ const INVESTIGATOR = [
   ['profile', page(manage, 'InvestigatorProfile')],
   ['settings', page(manage, 'Settings')],
   ['complaints', moved('dashboard')],
-  ['transactions', moved('upload', 'transactions')],
-  ['mules', moved('upload', 'mules')],
-  ['risk', moved('upload', 'risk')],
-  ['network', moved('cases', 'network')],
+  ['transactions', moved('upload')],
+  ['mules', moved('upload')],
+  ['risk', moved('upload')],
+  ['network', moved('cases')],
   ['risk-alerts', moved('alerts')],
 ];
 

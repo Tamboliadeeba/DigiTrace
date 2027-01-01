@@ -73,16 +73,17 @@ function transactions() {
   return new Blob([rows.join('\n') + '\n'], { type: 'text/csv' });
 }
 
-const complaint = (title, category, amount, day, bank, description) => ({
+// transactionId matches a row in the demo CSV, so a case links to its receiving account by itself.
+const complaint = (title, category, amount, day, bank, description, transactionId = `DEMO-UPI-${day}${amount}`) => ({
   title, category, amount, bank, description: `[DEMO] ${description}`,
   incidentDate: daysAgo(day), transactionDate: daysAgo(day), paymentMethod: 'UPI',
-  transactionId: `DEMO-UPI-${day}${Math.round(amount)}`, recipient: 'ACC_MULE1',
+  transactionId, recipient: 'ACC_MULE1',
 });
 
 const COMPLAINTS = [
-  complaint('Money sent to a fake KYC agent', 'UPI Fraud', 49000, 5, 'State Bank of India', 'A caller asked for a payment to update KYC and then stopped answering.'),
-  complaint('Payment request posing as a refund', 'Fake Payment Request', 48500, 5, 'PhonePe', 'A collect request was sent as a refund and money left my account.'),
-  complaint('Phishing link took money from account', 'Phishing', 47000, 5, 'HDFC Bank', 'I opened a link about an electricity bill and then saw a debit.'),
+  complaint('Money sent to a fake KYC agent', 'UPI Fraud', 49000, 5, 'State Bank of India', 'A caller asked for a payment to update KYC and then stopped answering.', 'DTX001'),
+  complaint('Payment request posing as a refund', 'Fake Payment Request', 48500, 5, 'PhonePe', 'A collect request was sent as a refund and money left my account.', 'DTX002'),
+  complaint('Phishing link took money from account', 'Phishing', 47000, 5, 'HDFC Bank', 'I opened a link about an electricity bill and then saw a debit.', 'DTX003'),
   complaint('Unknown debit from my account', 'Unauthorized Transaction', 12500, 8, 'ICICI Bank', 'A debit appeared that I did not make.'),
   complaint('Online seller never delivered', 'Other', 3200, 12, 'Google Pay', 'I paid for an item that never arrived.'),
 ];
@@ -146,7 +147,7 @@ async function main() {
   // The second complaint gets no case, so a case can be created live.
   for (const i of [0, 2]) {
     if (cases.some((c) => c.complaintId === ids[i])) continue;
-    const { caseId } = (await call('/cases', { method: 'POST', token: staff, body: { complaintId: ids[i], datasetId } })).data;
+    const { caseId } = (await call('/cases', { method: 'POST', token: staff, body: { complaintId: ids[i], datasetId, accountReference: 'ACC_MULE1' } })).data;
     const state = i === 2 ? 'CLOSED' : 'OPEN';
     const remark = i === 2 ? 'Money recovered. Closing the case.' : 'Tracing where the money went next.';
     await call(`/cases/${caseId}`, { method: 'PATCH', token: staff, body: { status: state, remark } });
