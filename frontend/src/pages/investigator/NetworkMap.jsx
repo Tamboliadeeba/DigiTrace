@@ -70,10 +70,10 @@ export function fit(graph) {
   if (graph.zoom() > 1.25) { graph.zoom(1.25); graph.center(); }
 }
 
-export default function NetworkMap({ cy, nodes, edges, selected, linkKey, onSelect, onLink, risk, links, labels }) {
+export default function NetworkMap({ cy, nodes, edges, selected, linkKey, onSelect, onLink, onClear, risk, links, labels }) {
   const box = useRef(null);
   const handlers = useRef({});
-  handlers.current = { onSelect, onLink };
+  handlers.current = { onSelect, onLink, onClear };
   const key = useMemo(() => JSON.stringify([nodes, edges]), [nodes, edges]);
 
   useEffect(() => {
@@ -98,6 +98,7 @@ export default function NetworkMap({ cy, nodes, edges, selected, linkKey, onSele
       maxZoom: 3,
     });
     arrange(graph);
+    graph.on('tap', (e) => { if (e.target === graph) handlers.current.onClear(); });
     graph.on('tap', 'node', (e) => handlers.current.onSelect(e.target.id()));
     graph.on('tap', 'edge', (e) => handlers.current.onLink(e.target.data('key')));
     graph.on('mouseover', 'edge', (e) => e.target.addClass('amount'));
@@ -130,7 +131,7 @@ export default function NetworkMap({ cy, nodes, edges, selected, linkKey, onSele
         g.edges().filter((e) => e.source().hasClass('faded') && e.target().hasClass('faded')).addClass('faded');
       }
       if (labels === 'none') g.nodes().addClass('nolabel');
-      const pinned = labels === 'all' ? g.edges() : labels === 'key' ? node.connectedEdges().union(link) : g.collection();
+      const pinned = labels === 'all' ? g.edges() : labels === 'key' ? (node.length || link.length ? node.connectedEdges().union(link) : g.edges('.high')) : g.collection();
       g.edges().data('pinned', false);
       pinned.data('pinned', true).addClass('amount');
     });

@@ -1,6 +1,6 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { AlertTriangle, ArrowDownToLine, ArrowLeftRight, ArrowRight, ArrowUpFromLine, BarChart3, Brain, CheckCircle2, Fingerprint, Flag, Gauge, IndianRupee, Info, Landmark, Link as LinkIcon, RefreshCw, Search, Share2, Shield, ShieldCheck, Tag, Upload, Users, ZoomIn, ZoomOut } from 'lucide-react';
+import { AlertTriangle, ArrowDownToLine, ArrowLeftRight, ArrowRight, ArrowUpFromLine, BarChart3, Brain, CheckCircle2, Fingerprint, Flag, Gauge, IndianRupee, Info, Landmark, Link as LinkIcon, RefreshCw, Search, Share2, Shield, ShieldCheck, Tag, Upload, Users, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { api } from '../../api/index.js';
 import { useLoad } from '../../hooks.js';
 import { Banner, Card, Details, Modal, Msg, Score, Select, Stats, Table } from '../../components/ui.jsx';
@@ -183,19 +183,28 @@ export function Network() {
   const [params] = useSearchParams();
   const [picked, setPicked] = useState(params.get('account') || '');
   const [linkKey, setLinkKey] = useState('');
+  const [open, setOpen] = useState(false); // the side drawer stays shut until an account or arrow is chosen
   const [find, setFind] = useState('');
   const [missing, setMissing] = useState('');
   const [risk, setRisk] = useState('');
   const [links, setLinks] = useState('all');
   const [labels, setLabels] = useState('key');
   const cy = useRef(null);
-  const selected = d.nodes.some((n) => n.id === picked) ? picked : d.accounts[0]?.accountId || d.nodes[0]?.id;
+  const selected = d.nodes.some((n) => n.id === picked) ? picked : '';
   const link = linkKey ? toLinks(d.edges).find((l) => l.key === linkKey) : null;
   const detail = useLoad(() => (selected ? api.account(d.id, selected) : Promise.resolve(null)), [d.id, selected]);
 
-  const select = (id) => { setPicked(id); setLinkKey(''); };
+  const select = (id) => { setPicked(id); setLinkKey(''); setOpen(true); };
+  const selectLink = (key) => { setLinkKey(key); setOpen(true); };
+  const close = () => { setOpen(false); setPicked(''); setLinkKey(''); };
+  const shown = open && Boolean(link || selected);
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   const zoom = (factor) => cy.current?.zoom({ level: cy.current.zoom() * factor, renderedPosition: { x: cy.current.width() / 2, y: cy.current.height() / 2 } });
-  const reset = () => { setRisk(''); setLinks('all'); setLabels('key'); setLinkKey(''); setFind(''); setMissing(''); if (cy.current) fit(cy.current); };
+  const reset = () => { setRisk(''); setLinks('all'); setLabels('key'); close(); setFind(''); setMissing(''); if (cy.current) fit(cy.current); };
   const search = (e) => {
     e.preventDefault();
     const q = find.trim().toLowerCase();
@@ -229,22 +238,25 @@ export function Network() {
         {missing && <span className="hint gold-text" role="status">{missing}</span>}
       </form>
 
-      <div className="net-body">
+      <div className={`net-body ${shown ? 'with-drawer' : ''}`}>
         <section className="card net-stage">
-          <NetworkMap cy={cy} nodes={d.nodes} edges={d.edges} selected={selected} linkKey={link ? linkKey : ''} onSelect={select} onLink={setLinkKey} risk={risk} links={links} labels={labels} />
+          <NetworkMap cy={cy} nodes={d.nodes} edges={d.edges} selected={selected} linkKey={link ? linkKey : ''} onSelect={select} onLink={selectLink} onClear={close} risk={risk} links={links} labels={labels} />
           {!d.nodes.length && <p className="net-empty">{d.busy || (d.loading ? 'Loading network…' : 'No accounts to show. Load or upload a dataset below.')}</p>}
           <ul className="legend">{Object.entries(KINDS).map(([k, v]) => <li key={k}><i style={{ background: v.color }} />{v.text}</li>)}</ul>
         </section>
 
-        <aside className="card net-panel" aria-live="polite">
-          <header><h3>{link ? <ArrowLeftRight size={18} /> : <Users size={18} />}{link ? 'Selected Link' : 'Selected Account'}</h3></header>
+        {shown && <aside className={`card net-panel ${link ? '' : 'red'}`} aria-live="polite">
+          <header><h3>{link ? <ArrowLeftRight size={18} /> : <Users size={18} />}{link ? 'Selected Link' : 'Selected Account'}</h3>
+            <button type="button" className="icon-btn" aria-label="Close panel" onClick={close}><X size={20} /></button></header>
           {link ? <>
             <Details items={[['From', link.source], ['To', link.target], ['Total Amount', money(link.total)], ['Transactions', link.list.length]]} />
             <ul className="net-tx">{link.list.map((e) => <li key={e.id}><b>{money(e.amount)}</b><span>{e.id}{e.type ? `, ${e.type}` : ''}</span><span>{dateTime(e.timestamp)}</span></li>)}</ul>
-            <button type="button" className="btn small" onClick={() => setLinkKey('')}>Back to account</button>
+            {selected && <button type="button" className="btn small" onClick={() => setLinkKey('')}>Back to account</button>}
           </> : info ? <>
-            <div className="net-id" style={{ '--c': kind.color }}><span><Landmark size={36} /></span><div><small>Account Reference</small><strong>{info.accountId}</strong></div></div>
+            <div className="net-id"><span><Landmark size={36} /></span><div><small>Account Reference</small><strong>{info.accountId}</strong></div></div>
             <dl className="net-rows">{[
+              [Users, 'Account Holder', info.accountHolder || 'Not available'],
+              [Landmark, 'Bank / Provider', info.bankName || 'Not available'],
               [Tag, 'Risk Score', <Score value={info.riskScore} level={info.riskLevel} />],
               [AlertTriangle, 'Risk Category', kind.text],
               [ArrowDownToLine, 'Total Incoming', money(info.totalIn)],
@@ -253,9 +265,9 @@ export function Network() {
               [Flag, 'Suspicious Activity', info.reasons?.length ? <span className="net-yes">Yes</span> : 'No'],
             ].map(([Icon, k, v]) => <div key={k}><dt><Icon size={17} />{k}</dt><dd>{v}</dd></div>)}</dl>
             {!!info.reasons?.length && <ul className="reasons">{info.reasons.map((r) => <li key={r}>{r}</li>)}</ul>}
-          </> : <p>{detail.loading && selected ? 'Loading…' : 'Select an account in the graph.'}</p>}
+          </> : <p>{detail.error ? '' : 'Loading…'}</p>}
           <Msg error={!link && detail.error} />
-        </aside>
+        </aside>}
       </div>
       {d.bar}
     </div>
