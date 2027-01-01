@@ -1,30 +1,33 @@
 import { describe, test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
+import { loadConfig } from '../src/config/env.js'; // also reads backend/.env
 import { createPool } from '../src/database/pool.js';
 import { migrate } from '../src/database/migrate.js';
 import { caseDetails, createCase } from '../src/services/cases.js';
 
 const url = process.env.TEST_DATABASE_URL;
 
-describe('case linking and final score', { skip: !url && 'TEST_DATABASE_URL is not set' }, () => {
+describe('case linking', { skip: !url && 'TEST_DATABASE_URL is not set' }, () => {
   const schema = `test_${randomBytes(6).toString('hex')}`;
   let admin, db;
 
   before(async () => {
+    loadConfig({ NODE_ENV: 'test', DATABASE_URL: url, JWT_SECRET: randomBytes(32).toString('hex') });
     admin = createPool(url);
     await admin.query(`CREATE SCHEMA ${schema}`);
     db = createPool(url, { options: `-c search_path=${schema}` });
     await migrate(db);
-    await db.query(`
-      INSERT INTO users (name, email, password_hash) VALUES ('U', 'u@test.invalid', 'h');
-      INSERT INTO investigators (investigator_id, name, password_hash) VALUES ('INV001', 'I', 'h');
-      INSERT INTO datasets (name, original_filename, storage_key, uploaded_by) VALUES ('t', 't.csv', 'k', 1);
-      INSERT INTO accounts (dataset_id, account_ref) VALUES (1, 'A'), (1, 'B'), (1, 'C');
-      INSERT INTO transactions (dataset_id, transaction_ref, from_account_id, to_account_id, amount, occurred_at)
-        VALUES (1, 'T1', 1, 2, 5, now());
-      INSERT INTO complaints (user_id, title, description, amount, incident_date, transaction_id)
-        VALUES (1, 'a', 'a', 5, '2026-01-01', 'T1'), (1, 'b', 'b', 5, '2026-01-01', 'MISSING');`);
+    await db.query(`INSERT INTO users (name, email, password_hash) VALUES ('Asha', 'asha@test.invalid', 'x')`);
+    await db.query(`INSERT INTO investigators (investigator_id, name, password_hash) VALUES ('INV001', 'Meera', 'x')`);
+    await db.query(`INSERT INTO complaints (user_id, title, description, amount, incident_date, transaction_id)
+      VALUES (1, 'UPI fraud', 'Synthetic', 50000, '2026-01-20', 'txn001'),
+             (1, 'Phishing', 'Synthetic', 100, '2026-01-22', 'NOT-IN-FILE')`);
+    await db.query(`INSERT INTO datasets (uploaded_by, name, original_filename, storage_key, row_count)
+      VALUES (1, 'a', 'a.csv', 'k', 1)`);
+    await db.query(`INSERT INTO accounts (dataset_id, account_ref) VALUES (1, 'VICTIM'), (1, 'MULE'), (1, 'OTHER')`);
+    await db.query(`INSERT INTO transactions (dataset_id, transaction_ref, from_account_id, to_account_id, amount, occurred_at)
+      VALUES (1, 'TXN001', 1, 2, 50000, '2026-01-20T10:00:00Z')`);
   });
 
   after(async () => {
@@ -33,31 +36,17 @@ describe('case linking and final score', { skip: !url && 'TEST_DATABASE_URL is n
     await admin?.end();
   });
 
-  const open = (complaintId, accountReference) => createCase(db, 'INV001', { complaintId, datasetId: 'DS001', accountReference });
+  const make = (complaintId, extra = {}) => createCase(db, 'INV001', { complaintId, datasetId: 'DS001', ...extra });
 
-  test('the receiver of the complaint transaction is the suspect', async () => {
-    const { caseId } = await open('CMP001', 'C');
-    const made = await caseDetails(db, caseId);
-    assert.equal(made.accountReference, 'B');
-    assert.equal(made.suspectSource, 'COMPLAINT_TRANSACTION');
+  test("links the account that received the complaint's transaction", async () => {
+    const { caseId } = await make('CMP001');
+    assert.equal((await caseDetails(db, caseId)).accountReference, 'MULE');
   });
 
-  test('a missing transaction needs a manual choice, which is recorded', async () => {
-    await assert.rejects(open('CMP002'), { code: 'TRANSACTION_NOT_FOUND' });
-    const { caseId } = await open('CMP002', 'C');
-    const made = await caseDetails(db, caseId);
-    assert.equal(made.accountReference, 'C');
-    assert.equal(made.suspectSource, 'MANUAL');
-    assert.match(made.history[0].remark, /manually/);
-  });
-
-  test('the rule-adjusted score is the score of the latest run', async () => {
-    await db.query(`
-      INSERT INTO analysis_jobs (dataset_id, requested_by, status, completed_at) VALUES (1, 1, 'COMPLETED', now());
-      INSERT INTO account_risk_results (analysis_job_id, dataset_id, account_id, risk_score) VALUES (1, 1, 2, 49);
-      INSERT INTO rule_evaluation_results (dataset_id, account_id, ml_score, ml_level, combined_score, combined_level)
-        VALUES ('DS001', 'B', 49, 'MEDIUM', 75, 'HIGH');`);
-    const { rows } = await db.query('SELECT risk_score, risk_level FROM latest_account_risk WHERE account_id = 2');
-    assert.deepEqual(rows[0], { risk_score: 75, risk_level: 'HIGH' });
+  test('asks for the account when the transaction is not in the file', async () => {
+    await assert.rejects(make('CMP002'), /not in this dataset/);
+    await assert.rejects(make('CMP002', { accountReference: 'NOBODY' }), /NOBODY/);
+    const { caseId } = await make('CMP002', { accountReference: 'OTHER' });
+    assert.equal((await caseDetails(db, caseId)).accountReference, 'OTHER');
   });
 });

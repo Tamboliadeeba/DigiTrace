@@ -26,6 +26,7 @@ function seed() {
     comp('CMP003', 'Phishing link payment', 8000, 'UNDER_REVIEW', '2026-12-10', 'Phishing'),
     comp('CMP004', 'Fake payment request', 5000, 'SUBMITTED', '2026-12-05', 'Fake Payment Request'),
   ];
+  complaints[3].transactionId = 'TXN1001'; // matches the sample transactions
   complaints[0].evidence = [{ evidenceId: 'EVD001', fileName: 'transaction_receipt.pdf', size: 1887436, uploadedAt: '2026-12-24T11:20:00+05:30' }];
 
   const t = (n, source, target, amount, day, minute, type) => ({
@@ -162,8 +163,7 @@ async function route(method, p, query, data, token) {
     }
     const item = mine.find((x) => x.complaintId === a);
     if (!item) return fail(404, 'Complaint not found.');
-    if (!b) return json(200, { ...item, evidenceLock: item.status !== 'SUBMITTED' || db.cases.some((k) => k.complaintId === item.complaintId) ? 'This complaint is being investigated or is closed, so its evidence cannot be deleted.' : null });
-    if (method === 'DELETE' && (item.status !== 'SUBMITTED' || db.cases.some((k) => k.complaintId === item.complaintId))) return fail(409, 'This complaint is being investigated or is closed, so its evidence cannot be deleted.');
+    if (!b) return json(200, item);
     if (method === 'DELETE') { item.evidence = item.evidence.filter((e) => e.evidenceId !== c); return json(200, { deleted: true }); }
     const f = data.get('file');
     if (!/\.(pdf|png|jpe?g)$/i.test(f.name)) return fail(400, 'Only PDF, PNG or JPG files are allowed.');
@@ -212,7 +212,11 @@ async function route(method, p, query, data, token) {
       const complaint = db.complaints.find((x) => x.complaintId === data.complaintId);
       const d = db.datasets[data.datasetId];
       if (!complaint || !d) return fail(404, 'Complaint or dataset not found.');
-      const top = [...d.accounts].sort((x, y) => y.riskScore - x.riskScore)[0];
+      const ref = complaint.transactionId?.trim().toLowerCase();
+      const suspect = data.accountReference?.trim() || d.edges.find((e) => e.id.toLowerCase() === ref)?.target;
+      if (!suspect) return fail(400, "The complaint's transaction ID is not in this dataset. Enter the suspect account.");
+      const top = d.accounts.find((x) => x.accountId === suspect);
+      if (!top) return fail(400, `Account ${suspect} is not in this dataset.`);
       const item = { caseId: newId('CASE'), status: 'OPEN', ...data, accountReference: top?.accountId, riskScore: top?.riskScore, fraudCategory: complaint.category || complaint.title,
         assignedInvestigator: me.investigatorId, transactionCount: d.edges.length, createdAt: new Date().toISOString(), history: [{ action: 'CASE_CREATED', by: me.investigatorId, at: new Date().toISOString() }] };
       db.cases.unshift(item);
