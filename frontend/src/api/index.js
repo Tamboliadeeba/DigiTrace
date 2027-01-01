@@ -15,6 +15,7 @@ export const api = {
   register: (body) => post('/auth/register', body),
   login: (body) => post('/auth/login', body),
 
+  evidenceFile: (cid, eid) => request(`/investigator/complaints/${id(cid)}/evidence/${id(eid)}`, { blob: true }),
   createComplaint: (body) => post('/complaints', body),
   complaints: () => request('/complaints'),
   complaint: (cid) => request(`/complaints/${id(cid)}`),

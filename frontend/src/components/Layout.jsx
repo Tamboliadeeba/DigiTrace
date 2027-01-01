@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Activity, BarChart3, Cpu, ScrollText, ShieldAlert, Bell, ChevronDown, CloudUpload, FilePlus2, FileText, Folder, Gauge, Headphones, Home, Inbox, List, LogOut, Menu, Search, Settings, Share2, User, Users } from 'lucide-react';
+import { Activity, ShieldAlert, Bell, ChevronDown, CloudUpload, FilePlus2, FileText, Folder, Headphones, Home, List, LogOut, Menu, Search, Settings, User } from 'lucide-react';
 import { api } from '../api/index.js';
 import { USE_MOCK } from '../api/client.js';
 import { getSession, clearSession } from '../session.js';
@@ -8,8 +8,10 @@ import logo from '../assets/logo.png';
 
 const NAV = {
   user: [['dashboard', 'Dashboard', Home], ['submit', 'Submit Complaint', FilePlus2], ['complaints', 'My Complaints', List], ['evidence', 'Upload Evidence', CloudUpload], ['notifications', 'Notifications', Bell], ['help', 'Help & Support', Headphones]],
-  investigator: [['dashboard', 'Dashboard', Home], ['upload', 'Upload & Score', CloudUpload], ['complaints', 'Complaint Review', Inbox], ['cases', 'Investigation Cases', Folder], ['transactions', 'Transaction Analysis', BarChart3], ['mules', 'Mule Account Detection', Users], ['network', 'Network Visualization', Share2], ['risk', 'Risk Assessment', Gauge], ['rules', 'Fraud Rules', ScrollText], ['model', 'Model Monitoring', Cpu], ['reports', 'Investigation Reports', FileText], ['alerts', 'Alerts', ShieldAlert]],
+  investigator: [['dashboard', 'Dashboard', Home], ['upload', 'Upload & Score', CloudUpload], ['cases', 'Cases', Folder], ['reports', 'Report', FileText], ['alerts', 'Alerts', ShieldAlert]],
 };
+// Opened from the investigator's name in the top bar, not from the sidebar.
+const MENU = [['rules', 'Fraud Rules'], ['model', 'Model Monitoring'], ['profile', 'Profile'], ['settings', 'Settings']];
 const TITLES = { dashboard: null, submit: 'Submit a Complaint', complaints: null, profile: null };
 
 const Notes = createContext(null);
@@ -38,8 +40,9 @@ export default function Layout({ role }) {
   const unread = items.filter((n) => !n.read).length;
   const markRead = async (ids) => { await Promise.all(ids.map((i) => api.markRead(i))); await load(); };
   const logout = () => { clearSession(); navigate('/'); };
-  const bottom = [['profile', role === 'user' ? 'User Profile' : 'Investigator Profile', User], ...(role === 'user' ? [] : [['settings', 'Settings', Settings]])];
-  const all = [...NAV[role], ...bottom];
+  const bottom = role === 'user' ? [['profile', 'User Profile', User]] : [];
+  const menuLinks = role === 'user' ? [['profile', 'Profile']] : MENU;
+  const all = [...NAV[role], ...bottom, ...(role === 'user' ? [] : MENU)];
   const current = all.find(([k]) => k === section)?.[1] || '';
   const title = section === 'dashboard' ? `${role === 'user' ? 'User' : 'Investigator'} Dashboard`
     : section === 'profile' && role === 'user' ? 'My Profile' : TITLES[section] || current;
@@ -66,8 +69,10 @@ export default function Layout({ role }) {
             {role === 'investigator' && <small>INVESTIGATION PORTAL</small>}
           </Link>
           <nav>{NAV[role].map(item)}</nav>
-          <hr />
-          <nav>{bottom.map(item)}<button className="side-item" onClick={logout}><LogOut size={20} /><span>Logout</span></button></nav>
+          {role === 'user' && <>
+            <hr />
+            <nav>{bottom.map(item)}<button className="side-item" onClick={logout}><LogOut size={20} /><span>Logout</span></button></nav>
+          </>}
         </aside>
         <button className="scrim" aria-label="Close menu" onClick={() => setOpen(false)} />
         <div className="main">
@@ -85,7 +90,7 @@ export default function Layout({ role }) {
               <button className="icon-btn who" onClick={() => setMenu(!menu)} aria-expanded={menu}>
                 <span className="avatar"><User size={18} /></span><em>{role === 'investigator' ? session.investigatorId : session.name}</em><ChevronDown size={14} />
               </button>
-              {menu && <div className="dropdown"><Link to={`/${role}/profile`}>Profile</Link><button onClick={logout}>Logout</button></div>}
+              {menu && <div className="dropdown">{menuLinks.map(([key, text]) => <Link key={key} to={`/${role}/${key}`} onClick={() => setMenu(false)}>{text}</Link>)}<button onClick={logout}>Logout</button></div>}
             </div>
           </header>
           <main className="content">

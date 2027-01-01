@@ -112,7 +112,7 @@ export function Transactions() {
         <Card title="Transaction Details" icon={Info}>
           {sel ? <>
             <Details items={[['Reference', sel.id], ['Sender', sel.source], ['Receiver', sel.target], ['Amount', money(sel.amount)], ['Date', dateTime(sel.timestamp)], ['Method', sel.type], ['Risk Score', <Score value={top(sel)?.riskScore} />]]} />
-            <button className="btn primary" onClick={() => navigate(`/investigator/network?dataset=${d.id}&account=${sel.source}`)}>Trace Transaction →</button>
+            <button className="btn primary" onClick={() => navigate(`/investigator/cases?view=network&dataset=${d.id}&account=${sel.source}`)}>Trace Transaction →</button>
           </> : <p>No transaction selected.</p>}
         </Card>
       </div>
@@ -129,7 +129,7 @@ function AccountModal({ datasetId, accountId, onClose }) {
         <Details items={[['Risk Score', <Score value={data.riskScore} level={data.riskLevel} />], ['Money In', money(data.totalIn)], ['Money Out', money(data.totalOut)]]} />
         <h4>Why was this account flagged?</h4>
         <ul className="reasons">{data.reasons?.length ? data.reasons.map((r) => <li key={r}>{r}</li>) : <li>No suspicious indicators.</li>}</ul>
-        <Link className="btn primary" to={`/investigator/network?dataset=${datasetId}&account=${accountId}`}>View Network →</Link>
+        <Link className="btn primary" to={`/investigator/cases?view=network&dataset=${datasetId}&account=${accountId}`}>View Network →</Link>
       </>}
     </Modal>
   );
@@ -169,7 +169,7 @@ export function Mules() {
         </Card>
       </div>
       {sel && (
-        <Card title="Account Investigation Preview" action={<span className="buttons"><button className="btn primary" onClick={() => setModal(sel.accountId)}>Investigate Account →</button><button className="btn" onClick={() => navigate(`/investigator/network?dataset=${d.id}&account=${sel.accountId}`)}>View Network →</button></span>}>
+        <Card title="Account Investigation Preview" action={<span className="buttons"><button className="btn primary" onClick={() => setModal(sel.accountId)}>Investigate Account →</button><button className="btn" onClick={() => navigate(`/investigator/cases?view=network&dataset=${d.id}&account=${sel.accountId}`)}>View Network →</button></span>}>
           <Details items={[['Account', sel.accountId], ['Risk Score', <Score value={sel.riskScore} level={sel.riskLevel} />], ['Connected Accounts', statsFor(d, sel.accountId).peers], ['Transactions', statsFor(d, sel.accountId).count], ['Explanation', reasons.join('. ') || '—']]} />
         </Card>
       )}

@@ -10,10 +10,9 @@ const page = (load, name) => lazy(() => load().then((m) => ({ default: m[name] }
 const complaints = () => import('./pages/user/Complaints.jsx');
 const account = () => import('./pages/user/Account.jsx');
 const notes = () => import('./pages/Notifications.jsx');
-const overview = () => import('./pages/investigator/Overview.jsx');
-const analysis = () => import('./pages/investigator/Analysis.jsx');
 const manage = () => import('./pages/investigator/Manage.jsx');
 
+const sections = () => import('./pages/investigator/Sections.jsx');
 const cases = () => import('./pages/investigator/Cases.jsx');
 const signals = () => import('./pages/investigator/Signals.jsx');
 
@@ -26,24 +25,30 @@ const USER = [
   ['help', page(account, 'Help')],
   ['profile', page(account, 'UserProfile')],
 ];
+// Old page addresses keep working: they open the matching view and keep their query.
+const moved = (path, view) => () => {
+  const params = new URLSearchParams(useLocation().search);
+  if (view) params.set('view', view);
+  return <Navigate to={`/investigator/${path}?${params}`} replace />;
+};
 const INVESTIGATOR = [
-  ['dashboard', page(overview, 'Dashboard')],
-  ['upload', page(() => import('./pages/investigator/UploadScore.jsx'), 'UploadScore')],
-  ['complaints', page(overview, 'ComplaintReview')],
-  ['cases', page(cases, 'Cases')],
+  ['dashboard', page(() => import('./pages/investigator/Dashboard.jsx'), 'Dashboard')],
+  ['upload', page(sections, 'UploadSection')],
+  ['cases', page(sections, 'CasesSection')],
   ['cases/:caseId', page(cases, 'CaseDetails')],
-  ['transactions', page(analysis, 'Transactions')],
-  ['mules', page(analysis, 'Mules')],
-  ['network', page(analysis, 'Network')],
-  ['risk', page(analysis, 'Risk')],
-  ['risk-alerts', () => <Navigate to="/investigator/alerts" replace />],
-  ['rules', page(signals, 'FraudRules')],
-  ['model', page(signals, 'ModelMonitoring')],
   ['reports', page(() => import('./pages/investigator/Report.jsx'), 'Report')],
   ['alerts', page(signals, 'RiskAlerts')],
   ['notifications', page(notes, 'Alerts')],
+  ['rules', page(signals, 'FraudRules')],
+  ['model', page(signals, 'ModelMonitoring')],
   ['profile', page(manage, 'InvestigatorProfile')],
   ['settings', page(manage, 'Settings')],
+  ['complaints', moved('dashboard')],
+  ['transactions', moved('upload', 'transactions')],
+  ['mules', moved('upload', 'mules')],
+  ['risk', moved('upload', 'risk')],
+  ['network', moved('cases', 'network')],
+  ['risk-alerts', moved('alerts')],
 ];
 
 // UI check only. Your backend must still check the token and role on every request.

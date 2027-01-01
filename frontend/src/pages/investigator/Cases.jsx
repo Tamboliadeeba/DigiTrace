@@ -12,29 +12,18 @@ const levelOf = (s) => (s == null ? '' : s >= 70 ? 'HIGH' : s >= 40 ? 'MEDIUM' :
 const Level = ({ score }) => (score == null ? <Badge value="NOT_SCORED" text="NOT SCORED" /> : <Badge value={levelOf(score)} text={levelOf(score)} />);
 const CHANGE = { CASE_CLOSED: ['OPEN', 'CLOSED'], CASE_REOPENED: ['CLOSED', 'OPEN'] };
 
-export function Cases() {
-  const [params] = useSearchParams();
+// Also used by the Dashboard, which passes the complaint being reviewed.
+export function CreateCaseForm({ complaintId }) {
   const navigate = useNavigate();
-  const list = useLoad(() => api.cases().then((d) => d.cases));
-  const blank = { q: params.get('q') || '', status: '', risk: '', from: '' };
-  const [f, setF] = useState(blank);
-  const set = (k) => (v) => setF((x) => ({ ...x, [k]: v?.target ? v.target.value : v }));
-  const [creating, setCreating] = useState(false);
   const [error, setError] = useState('');
   const [manual, setManual] = useState(null); // accounts to choose from when the transaction is missing
-  const queue = useLoad(() => (creating ? api.reviewQueue() : Promise.resolve(null)), [creating]);
-  const all = list.data || [];
-  const term = f.q.trim().toLowerCase();
-  const rows = all.filter((c) => (!term || `${c.caseId} ${c.accountReference || ''} ${c.complaintId}`.toLowerCase().includes(term))
-    && (!f.status || c.status === f.status) && (!f.risk || levelOf(c.riskScore) === f.risk) && (!f.from || c.createdAt?.slice(0, 10) >= f.from));
-  const n = (test) => (list.data ? all.filter(test).length : null);
-  const open = (id) => navigate(`/investigator/cases/${id}`);
+  const queue = useLoad(() => (complaintId ? Promise.resolve(null) : api.reviewQueue()), [complaintId]);
 
   async function create(e) {
     e.preventDefault();
     const body = Object.fromEntries(new FormData(e.target));
     setError('');
-    try { const made = await api.createCase(body); open(made.caseId); }
+    try { const made = await api.createCase(body); navigate(`/investigator/cases/${made.caseId}`); }
     catch (err) {
       setError(err.message);
       if (err.status === 422) {
@@ -45,9 +34,36 @@ export function Cases() {
   }
 
   return (
+    <form className="stack" onSubmit={create} onChange={(e) => { if (e.target.name !== 'accountReference') setManual(null); }}>
+      {complaintId ? <input type="hidden" name="complaintId" value={complaintId} />
+        : <Field label="Complaint"><select name="complaintId" required><option value="">Choose a complaint</option>{(queue.data?.complaints || []).map((c) => <option key={c.complaintId} value={c.complaintId}>{c.complaintId} – {c.userName}</option>)}</select></Field>}
+      <Field label="Dataset ID"><input name="datasetId" required defaultValue={latestDataset() === 'latest' ? '' : latestDataset()} placeholder="e.g. DS001" /></Field>
+      {manual && <Field label="Suspect account (manual selection)"><select name="accountReference" required><option value="">Choose an account</option>{manual.map((a) => <option key={a.accountId} value={a.accountId}>{a.accountId}{a.riskScore != null && ` (score ${a.riskScore})`}</option>)}</select></Field>}
+      <Msg error={error || queue.error} />
+      <button className="btn primary">Create Case</button>
+    </form>
+  );
+}
+
+export function Cases() {
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const list = useLoad(() => api.cases().then((d) => d.cases));
+  const blank = { q: params.get('q') || '', status: '', risk: '', from: '' };
+  const [f, setF] = useState(blank);
+  const set = (k) => (v) => setF((x) => ({ ...x, [k]: v?.target ? v.target.value : v }));
+  const [creating, setCreating] = useState(false);
+  const all = list.data || [];
+  const term = f.q.trim().toLowerCase();
+  const rows = all.filter((c) => (!term || `${c.caseId} ${c.accountReference || ''} ${c.complaintId}`.toLowerCase().includes(term))
+    && (!f.status || c.status === f.status) && (!f.risk || levelOf(c.riskScore) === f.risk) && (!f.from || c.createdAt?.slice(0, 10) >= f.from));
+  const n = (test) => (list.data ? all.filter(test).length : null);
+  const open = (id) => navigate(`/investigator/cases/${id}`);
+
+  return (
     <>
       <Banner icon={Folder} title="Investigation" accent="Cases" text="Manage, monitor and investigate suspicious financial activities.">
-        <button className="btn primary" onClick={() => { setError(''); setManual(null); setCreating(true); }}><Plus size={16} />Create New Case</button>
+        <button className="btn primary" onClick={() => setCreating(true)}><Plus size={16} />Create New Case</button>
       </Banner>
       <Stats items={[[FileText, n(() => true), 'Total Cases'], [Folder, n((c) => c.status === 'OPEN'), 'Active Cases'], [Search, n((c) => c.status === 'OPEN' && c.riskScore >= 70), 'High-Risk Open'], [CheckCircle2, n((c) => c.status === 'CLOSED'), 'Resolved Cases', true]]} />
       <div className="filters">
@@ -66,13 +82,7 @@ export function Cases() {
       </Card>
       {creating && (
         <Modal title="Create New Case" onClose={() => setCreating(false)}>
-          <form className="stack" onSubmit={create} onChange={(e) => { if (e.target.name !== 'accountReference') setManual(null); }}>
-            <Field label="Complaint"><select name="complaintId" required><option value="">Choose a complaint</option>{(queue.data?.complaints || []).map((c) => <option key={c.complaintId} value={c.complaintId}>{c.complaintId} – {c.userName}</option>)}</select></Field>
-            <Field label="Dataset ID"><input name="datasetId" required defaultValue={latestDataset() === 'latest' ? '' : latestDataset()} placeholder="e.g. DS001" /></Field>
-            {manual && <Field label="Suspect account (manual selection)"><select name="accountReference" required><option value="">Choose an account</option>{manual.map((a) => <option key={a.accountId} value={a.accountId}>{a.accountId}{a.riskScore != null && ` (score ${a.riskScore})`}</option>)}</select></Field>}
-            <Msg error={error || queue.error} />
-            <button className="btn primary">Create Case</button>
-          </form>
+          <CreateCaseForm />
         </Modal>
       )}
     </>
