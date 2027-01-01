@@ -72,7 +72,8 @@ export function Modal({ title, onClose, children }) {
   const ref = useRef(null);
   useEffect(() => { ref.current.showModal(); }, []);
   return (
-    <dialog ref={ref} className="modal" onClose={onClose}>
+    // Escape goes through onClose, so that a form can ask before it is discarded.
+    <dialog ref={ref} className="modal" onClose={onClose} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); onClose(); } }}>
       <header><h3>{title}</h3><button className="icon-btn" aria-label="Close" onClick={onClose}><X size={18} /></button></header>
       {children}
     </dialog>

@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { requireAuth, requireRole } from '../middleware/authMiddleware.js';
-import { caseDetails, caseReport, caseReportPreview, createCase, listCases, updateCase } from '../services/cases.js';
+import { caseDetails, caseReport, caseReportPreview, createCase, listCases, saveReport, updateCase } from '../services/cases.js';
 
 export function caseRoutes(config, db) {
   const router = Router();
@@ -12,8 +12,11 @@ export function caseRoutes(config, db) {
   router.get('/:caseId/report/preview', async (req, res) => {
     res.set('Cache-Control', 'no-store').json(await caseReportPreview(db, req.params.caseId));
   });
+  router.patch('/:caseId/report', async (req, res) => {
+    res.set('Cache-Control', 'no-store').json(await saveReport(db, req.user.id, req.params.caseId, req.body));
+  });
   router.get('/:caseId/report', async (req, res) => {
-    const pdf = await caseReport(db, config, req.user.id, req.params.caseId);
+    const pdf = await caseReport(db, req.user.id, req.params.caseId);
     res.set({
       'Content-Type': 'application/pdf', 'Cache-Control': 'no-store',
       'Content-Disposition': `attachment; filename="DigiTrace_${req.params.caseId}_Report.pdf"`,

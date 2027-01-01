@@ -62,6 +62,11 @@ with a time zone on every timestamp.
 Stop all three programs first. Keep your own `backend/.env`, `python-service/.env`, `backend/storage/`
 and `python-service/models/`. Then run `npm install` and `npm run migrate` in `backend/`, and start all three again.
 
+## Editing a report
+On **Report**, use **Edit Report** or the **Investigator Remarks** box. Saved text is kept in the
+`case_reports` table (added by migration 014, so run `npm run migrate` once) and is used in the PDF.
+Any logged-in investigator can edit. Each save is recorded in `audit_logs` with the text it replaced.
+
 ## Connecting PostgreSQL
 `DATABASE_URL=postgresql://USER:PASSWORD@localhost:5432/digitrace` in `backend/.env`.
 If the password has `@ : / # ?`, URL-encode it (`@` becomes `%40`). The PostgreSQL service must be running.
