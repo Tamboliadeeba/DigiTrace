@@ -24,8 +24,11 @@ class Rules(unittest.TestCase):
         out, result = run(SPLIT)
         self.assertIn("BR003", ids(result))
         self.assertEqual(out["accounts"][0]["riskScore"], 30)
-        self.assertEqual(result["combinedLevel"], "HIGH")  # strong forwarding
-        self.assertGreaterEqual(result["combinedScore"], 70)
+        self.assertEqual(result["combinedScore"], 70)  # strong forwarding raises it to High
+
+    def test_strong_forwarding_is_high(self):
+        result = run(SPLIT, score=49)[1]
+        self.assertEqual((result["combinedScore"], result["combinedLevel"]), (70, "HIGH"))
 
     def test_disabled(self):
         rules = copy.deepcopy(DEFAULT_RULES)
