@@ -1,0 +1,46 @@
+/* Semantic colours. Meaning is defined in ../colors.js */
+:root { --c-red: #ff6b7d; --c-darkred: #d9304f; --c-orange: #fb923c; --c-yellow: #facc15; --c-green: #4ade80; --c-cyan: #27c5f5; --c-blue: #60a5fa; --c-purple: #a78bfa; }
+
+.badge.red { color: #ffd5da; background: #8f1d3599; border-color: var(--c-red); }
+.badge.darkred { color: #fff; background: #7f0d22; border-color: var(--c-darkred); }
+.badge.orange { color: #221000; background: var(--c-orange); border-color: var(--c-orange); }
+.badge.yellow { color: #221a00; background: var(--c-yellow); border-color: var(--c-yellow); }
+.badge.green { color: var(--c-green); background: #14532d99; border-color: var(--c-green); }
+.badge.cyan { color: var(--c-cyan); background: #0e4f6a88; border-color: var(--c-cyan); }
+.badge.blue { color: #bfdbfe; background: #1e3a8a99; border-color: var(--c-blue); }
+
+.tone-red { --tone: var(--c-red); } .tone-orange, .tone-risk { --tone: var(--c-orange); } .tone-green { --tone: var(--c-green); }
+.tone-cyan { --tone: var(--c-cyan); } .tone-blue, .tone-state { --tone: var(--c-blue); } .tone-purple { --tone: var(--c-purple); }
+.tone-risk:has(.badge.red), .tone-state:has(.badge.red) { --tone: var(--c-red); }
+.tone-risk:has(.badge.darkred) { --tone: var(--c-darkred); }
+.tone-risk:has(.badge.green), .tone-state:has(.badge.green) { --tone: var(--c-green); }
+
+.card.toned.toned { border-color: color-mix(in srgb, var(--tone) 45%, transparent); border-top: 3px solid var(--tone); box-shadow: 0 8px 22px #0004; }
+.card.toned.toned > header { background: linear-gradient(90deg, color-mix(in srgb, var(--tone) 18%, transparent), transparent 70%); border-radius: 8px; }
+.card.toned.toned h3 svg { color: var(--tone); filter: drop-shadow(0 0 5px color-mix(in srgb, var(--tone) 60%, transparent)); }
+
+.stat.tone.tone.red { --tone: var(--c-red); } .stat.tone.tone.green { --tone: var(--c-green); } .stat.tone.tone.yellow { --tone: var(--c-yellow); }
+.stat.tone.tone.blue { --tone: var(--c-blue); } .stat.tone.tone.orange { --tone: var(--c-orange); } .stat.tone.tone.cyan { --tone: var(--c-cyan); }
+
+.msg.error { border-left: 3px solid var(--c-red); padding-left: 10px; }
+.msg.ok { border-left: 3px solid var(--c-green); padding-left: 10px; }
+.modal { border-top: 3px solid var(--c-cyan); }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--c-cyan); outline-offset: 1px; }
+
+/* Flowy finish: rounder shapes, colour that fades across the card, gentle hover. */
+.card.toned.toned { border-radius: 20px; border-width: 1px; border-color: color-mix(in srgb, var(--tone) 28%, transparent);
+  background: radial-gradient(120% 90% at 0 0, color-mix(in srgb, var(--tone) 22%, transparent), transparent 60%), linear-gradient(160deg, #0f3261, #0a2143 70%);
+  transition: box-shadow .35s ease, border-color .35s ease; }
+.card.toned.toned:hover { border-color: color-mix(in srgb, var(--tone) 55%, transparent); box-shadow: 0 12px 32px color-mix(in srgb, var(--tone) 20%, transparent); }
+.card.toned.toned > header { background: none; border-bottom-color: transparent; }
+.stat.tone.tone { border-radius: 20px; }
+@media (prefers-reduced-motion: reduce) { .card.toned.toned { transition: none; } }
+
+/* Soft glow */
+.card.toned.toned { box-shadow: 0 0 18px color-mix(in srgb, var(--tone) 28%, transparent), inset 0 0 22px color-mix(in srgb, var(--tone) 8%, transparent), 0 8px 22px #0004; }
+.card.toned.toned:hover { box-shadow: 0 0 26px color-mix(in srgb, var(--tone) 40%, transparent), inset 0 0 22px color-mix(in srgb, var(--tone) 10%, transparent), 0 8px 22px #0004; }
+.stat.tone.tone { box-shadow: 0 0 18px color-mix(in srgb, var(--tone) 34%, transparent), inset 0 0 18px color-mix(in srgb, var(--tone) 10%, transparent); }
+.badge.red, .badge.darkred, .badge.orange, .badge.yellow, .badge.green, .badge.cyan, .badge.blue { box-shadow: 0 0 8px color-mix(in srgb, currentColor 35%, transparent); }
+.badge.red, .badge.darkred { box-shadow: 0 0 9px #ff6b7d88; }
+.badge.orange { box-shadow: 0 0 9px #fb923c88; }
+.badge.yellow { box-shadow: 0 0 9px #facc1588; }
