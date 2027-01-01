@@ -16,7 +16,7 @@ export default function NetworkBackground() {
     glow.width = glow.height = 32;
     const g = glow.getContext('2d');
     const fade = g.createRadialGradient(16, 16, 0, 16, 16, 16);
-    fade.addColorStop(0, '#fff'); fade.addColorStop(0.2, '#27c5f5'); fade.addColorStop(1, '#27c5f500');
+    fade.addColorStop(0, '#fff'); fade.addColorStop(0.3, '#6fe3ff'); fade.addColorStop(1, '#27c5f500');
     g.fillStyle = fade; g.fillRect(0, 0, 32, 32);
 
     const random = (n) => Math.random() * n;
@@ -52,9 +52,11 @@ export default function NetworkBackground() {
         }
       }
       for (const d of dots) {
-        const size = 10 + 6 * Math.sin(seconds * 2 + d.phase);
-        ctx.globalAlpha = 0.9;
+        const size = 17 + 7 * Math.sin(seconds * 2 + d.phase);
+        ctx.globalAlpha = 1;
         ctx.drawImage(glow, d.x - size / 2, d.y - size / 2, size, size);
+        ctx.fillStyle = '#fff';
+        ctx.beginPath(); ctx.arc(d.x, d.y, 2.2, 0, 7); ctx.fill();
       }
       ctx.globalAlpha = 1;
     };
