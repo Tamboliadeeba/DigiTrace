@@ -29,12 +29,14 @@ export function Dashboard() {
           <ul className="list">
             {(list.data?.complaints || []).slice(0, 3).map((c) => (
               <li key={c.complaintId}>
-                <Link to={`/user/complaints?q=${c.complaintId}`}>
+                <Link to={`/user/complaints?open=${c.complaintId}`}>
                   <div><b>{c.complaintId}</b><small>{c.title}{c.incidentDate && ` · ${date(c.incidentDate)}`}</small></div>
                   <Badge value={c.status} /><ChevronRight size={16} />
                 </Link>
               </li>
             ))}
+            {list.loading && !list.data && <li className="empty">Loading…</li>}
+            {list.error && <li className="empty">Could not load complaints. <button className="btn small" onClick={list.reload}>Try again</button></li>}
             {list.data?.complaints.length === 0 && <li className="empty">No complaints yet.</li>}
           </ul>
         </Card>

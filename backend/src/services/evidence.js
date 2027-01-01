@@ -16,6 +16,17 @@ export async function addEvidence(db, storage, { complaintId, userId, file, buff
   }
 }
 
+// Why evidence can no longer be deleted, or null while it still can.
+// The delete request and the complaint details both use this one rule.
+export function deletionLock({ status, hasCase }) {
+  const kept = 'so its evidence is kept as a record and cannot be deleted.';
+  if (status === 'RESOLVED') return `This complaint is resolved, ${kept}`;
+  if (status === 'REJECTED') return `This complaint was rejected, ${kept}`;
+  if (status === 'UNDER_REVIEW') return `This complaint is under review, ${kept}`;
+  if (hasCase) return `An investigation case is open for this complaint, ${kept}`;
+  return null;
+}
+
 // The database is updated first, so a record never points to a missing file.
 export async function deleteEvidence(db, storage, { complaintId, userId, evidenceId }) {
   const client = await db.connect();
@@ -26,9 +37,8 @@ export async function deleteEvidence(db, storage, { complaintId, userId, evidenc
     if (!complaint) throw complaintNotFound();
     evidence = await findEvidence(client, complaint, evidenceId);
     if (!evidence) throw new AppError(404, 'NOT_FOUND', 'Evidence not found.');
-    if (complaint.status !== 'SUBMITTED' || complaint.hasCase) {
-      throw new AppError(409, 'EVIDENCE_LOCKED', 'Evidence cannot be deleted once the complaint is being investigated or is closed.');
-    }
+    const lock = deletionLock(complaint);
+    if (lock) throw new AppError(409, 'EVIDENCE_LOCKED', lock);
     await markDeleted(client, complaint, evidence, evidenceId);
     await client.query('COMMIT');
   } catch (err) {

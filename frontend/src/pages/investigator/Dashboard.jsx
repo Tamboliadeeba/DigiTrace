@@ -65,6 +65,17 @@ function Complaint({ id, onClose, onSaved }) {
     } catch (e) { setMsg({ error: e.message }); }
     setBusy(false);
   }
+  // The tab is opened during the click, otherwise the browser blocks it as a pop-up.
+  const view = (e) => {
+    const tab = window.open('', '_blank');
+    if (!tab) return setMsg({ error: 'Allow pop-ups to view files, or use Download.' });
+    tab.opener = null;
+    api.evidenceFile(id, e.evidenceId).then((blob) => {
+      const url = URL.createObjectURL(blob);
+      tab.location = url;
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    }, (err) => { tab.close(); setMsg({ error: err.message }); });
+  };
   const download = (e) => api.evidenceFile(id, e.evidenceId).then((blob) => save(blob, e.fileName), (err) => setMsg({ error: err.message }));
 
   return (
@@ -76,7 +87,10 @@ function Complaint({ id, onClose, onSaved }) {
           ['Incident date', date(item.incidentDate)], ['Status', label(item.status)], ['Saved remark', item.remark]]} />
         <h4>Evidence</h4>
         {item.evidence?.length
-          ? <div className="filters">{item.evidence.map((e) => <button key={e.evidenceId} className="btn small" onClick={() => download(e)}>Download {e.fileName}</button>)}</div>
+          ? <div>{item.evidence.map((e) => <div key={e.evidenceId} className="filters"><span>{e.fileName}</span>
+              <button className="btn small" aria-label={`View ${e.fileName}`} onClick={() => view(e)}>View</button>
+              <button className="btn small" aria-label={`Download ${e.fileName}`} onClick={() => download(e)}>Download</button>
+            </div>)}</div>
           : <p>No evidence uploaded.</p>}
         <div className="stack">
           {/* A reviewed complaint cannot go back to Submitted. */}

@@ -162,7 +162,8 @@ async function route(method, p, query, data, token) {
     }
     const item = mine.find((x) => x.complaintId === a);
     if (!item) return fail(404, 'Complaint not found.');
-    if (!b) return json(200, item);
+    if (!b) return json(200, { ...item, evidenceLock: item.status !== 'SUBMITTED' || db.cases.some((k) => k.complaintId === item.complaintId) ? 'This complaint is being investigated or is closed, so its evidence cannot be deleted.' : null });
+    if (method === 'DELETE' && (item.status !== 'SUBMITTED' || db.cases.some((k) => k.complaintId === item.complaintId))) return fail(409, 'This complaint is being investigated or is closed, so its evidence cannot be deleted.');
     if (method === 'DELETE') { item.evidence = item.evidence.filter((e) => e.evidenceId !== c); return json(200, { deleted: true }); }
     const f = data.get('file');
     if (!/\.(pdf|png|jpe?g)$/i.test(f.name)) return fail(400, 'Only PDF, PNG or JPG files are allowed.');

@@ -30,7 +30,7 @@ function Filters({ f, tabs }) {
   );
 }
 
-function Feed({ f, to }) {
+function Feed({ f, to, param = 'q' }) {
   return (
     <ul className="feed">
       {f.rows.map((n) => (
@@ -41,7 +41,7 @@ function Feed({ f, to }) {
           <small title={dateTime(n.createdAt)}>{ago(n.createdAt)}</small>
           {n.severity && <Badge value={n.severity} />}
           <button className="btn small" disabled={n.read} onClick={() => f.markRead([n.id])}>{n.read ? 'Read' : 'Mark read'}</button>
-          {n.complaintId ? <Link aria-label={`Open ${n.complaintId}`} to={`${to}?q=${n.complaintId}`}><ChevronRight size={18} /></Link> : <span />}
+          {n.complaintId ? <Link aria-label={`Open ${n.complaintId}`} to={`${to}?${param}=${n.complaintId}`}><ChevronRight size={18} /></Link> : <span />}
         </li>
       ))}
       {!f.rows.length && <li className="empty">No notifications match.</li>}
@@ -57,7 +57,7 @@ export function UserNotifications() {
       <Banner icon={Bell} title="Notifications" text="Stay updated on your complaints, evidence and investigation progress.">{allUnread(f)}</Banner>
       <Stats items={[[Bell, f.items.length, 'Total Notifications'], [Mail, f.unread, 'Unread'], [CheckCircle2, f.items.length - f.unread, 'Read']]} />
       <Filters f={f} tabs={['All', 'Unread', 'Read']} />
-      <Card title="Recent Activity"><Feed f={f} to="/user/complaints" /></Card>
+      <Card title="Recent Activity"><Feed f={f} to="/user/complaints" param="open" /></Card>
     </>
   );
 }

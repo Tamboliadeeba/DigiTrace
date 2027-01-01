@@ -1,11 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, CheckCircle2, Clock, CloudUpload, FilePlus2, FileText, List, Plus, Send, Trash2 } from 'lucide-react';
 import { api } from '../../api/index.js';
 import { useLoad } from '../../hooks.js';
 import { Badge, Banner, Card, Details, Field, Modal, Msg, Select, Stats, Table } from '../../components/ui.jsx';
 import { date, dateTime, fileSize, money } from '../../format.js';
-import { paymentItems } from '../../complaint.js';
 
 const MAX = 5 * 1024 * 1024;
 const CATEGORIES = ['UPI Fraud', 'Unauthorized Transaction', 'Phishing', 'Fake Payment Request', 'Other'];
@@ -30,19 +29,9 @@ function Drop({ files, setFiles, onError }) {
   );
 }
 
-const EMPTY = { transactionId: '', transactionDate: '', amount: '', paymentMethod: '', bankName: '', recipientName: '', recipientUPIId: '', recipientAccountDetails: '', category: '', incidentDate: '', title: '', description: '' };
+const EMPTY = { transactionId: '', transactionDate: '', amount: '', paymentMethod: '', bank: '', recipient: '', category: '', incidentDate: '', title: '', description: '' };
 const DRAFT = 'digitrace.draft';
-const readDraft = () => {
-  try {
-    // Drafts saved before this change used "bank" and "recipient".
-    const { bank, recipient = '', ...saved } = JSON.parse(localStorage.getItem(DRAFT)) || {};
-    const old = recipient.includes('@') ? { recipientUPIId: recipient } : { recipientAccountDetails: recipient };
-    return { ...EMPTY, ...(bank && { bankName: bank }), ...(recipient && old), ...saved };
-  } catch { return EMPTY; }
-};
-// Which recipient fields apply to the chosen payment method.
-const usesUpi = (method) => !['IMPS', 'NEFT', 'RTGS'].includes(method);
-const usesAccount = (method) => method !== 'UPI';
+const readDraft = () => { try { return { ...EMPTY, ...JSON.parse(localStorage.getItem(DRAFT)) }; } catch { return EMPTY; } };
 
 export function SubmitComplaint() {
   const [form, setForm] = useState(readDraft);
@@ -73,8 +62,6 @@ export function SubmitComplaint() {
     try {
       if (!id) {
         const body = { ...form, title, amount: Number(form.amount), description: form.description.trim() };
-        if (!usesUpi(form.paymentMethod)) delete body.recipientUPIId;
-        if (!usesAccount(form.paymentMethod)) delete body.recipientAccountDetails;
         Object.keys(body).forEach((k) => body[k] === '' && delete body[k]);
         id = (await api.createComplaint(body)).complaintId;
         setCreated(id);
@@ -104,10 +91,8 @@ export function SubmitComplaint() {
           <Field label="Transaction Date"><input type="date" max={today} {...bind('transactionDate')} /></Field>
           <Field label="Transaction Amount (₹)"><input type="number" min="1" {...bind('amount')} placeholder="Enter amount" /></Field>
           {choose('paymentMethod', 'Payment Method', ['UPI', 'IMPS', 'NEFT', 'RTGS', 'Card', 'Other'])}
-          {choose('bankName', 'Bank / Payment Provider', ['State Bank of India', 'HDFC Bank', 'ICICI Bank', 'Axis Bank', 'Paytm', 'PhonePe', 'Google Pay', 'Other'])}
-          <Field label="Recipient Name (optional)"><input {...bind('recipientName')} maxLength={200} placeholder="Enter recipient name" /></Field>
-          {usesUpi(form.paymentMethod) && <Field label="Recipient UPI ID (optional)"><input {...bind('recipientUPIId')} maxLength={100} placeholder="name@bank" /></Field>}
-          {usesAccount(form.paymentMethod) && <Field label="Recipient Account Details (optional)"><input {...bind('recipientAccountDetails')} maxLength={200} placeholder="Account number, IFSC or reference" /></Field>}
+          {choose('bank', 'Bank / Payment Provider', ['State Bank of India', 'HDFC Bank', 'ICICI Bank', 'Axis Bank', 'Paytm', 'PhonePe', 'Google Pay', 'Other'])}
+          <Field label="Recipient UPI ID / Account (optional)"><input {...bind('recipient')} placeholder="Enter UPI ID or account reference" /></Field>
         </div>
       </Card>
       <Card title="2. Fraud Details">
@@ -122,7 +107,7 @@ export function SubmitComplaint() {
       <Msg error={error} /><Msg ok={ok} />
       <Card className="actions">
         <label className="check"><input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} />I confirm that the information provided is accurate.</label>
-        {ok && created ? <Link className="btn primary" to={`/user/complaints?q=${created}`}>Track complaint →</Link> : <>
+        {ok && created ? <Link className="btn primary" to={`/user/complaints?open=${created}`}>Track complaint →</Link> : <>
           <button type="button" className="btn" onClick={saveDraft} disabled={!!created}>Save as Draft</button>
           <button className="btn primary" disabled={busy}><Send size={16} />{busy ? 'Submitting…' : 'Submit Complaint'}</button>
         </>}
@@ -138,22 +123,40 @@ function Timeline({ status }) {
 }
 
 export function MyComplaints() {
-  const [params] = useSearchParams();
-  const { data, error } = useLoad(api.complaints);
-  const [q, setQ] = useState('');
+  // The address holds the search text (?q=) and the complaint being viewed (?open=).
+  // Neither of them ever changes the loaded list.
+  const [params, setParams] = useSearchParams();
+  const urlQ = params.get('q') || '';
+  const openId = params.get('open') || '';
+  const setParam = (key, value) => setParams((old) => {
+    const next = new URLSearchParams(old);
+    if (value) next.set(key, value); else next.delete(key);
+    return next;
+  }, { replace: true });
+  const { data, error, loading, reload } = useLoad(api.complaints);
+  // The box has its own state so the cursor stays in place while typing.
+  const [q, setQ] = useState(urlQ);
+  useEffect(() => { setQ(urlQ); }, [urlQ]);
+  const search = (value) => { setQ(value); setParam('q', value); };
   const [status, setStatus] = useState('');
   const [from, setFrom] = useState('');
   const [category, setCategory] = useState('');
   const [picked, setPicked] = useState('');
-  const [full, setFull] = useState(null);
+  const detail = useLoad(() => (openId ? api.complaint(openId) : Promise.resolve(null)), [openId]);
+  // Never show the details of a previously opened complaint.
+  const full = detail.data?.complaintId === openId ? detail.data : null;
+  useEffect(() => { if (openId) setPicked(openId); }, [openId]);
   const all = data?.complaints || [];
-  const term = (q || params.get('q') || '').toLowerCase();
+  const term = q.trim().toLowerCase();
+  const searchable = (c) => [c.complaintId, c.title, c.category, c.transactionId, c.status?.replace('_', ' '), c.amount]
+    .filter(Boolean).join('\n').toLowerCase();
   const day = (c) => (c.createdAt || c.incidentDate || '').slice(0, 10);
-  const rows = all.filter((c) => (!term || `${c.complaintId} ${c.title}`.toLowerCase().includes(term))
+  const rows = all.filter((c) => (!term || searchable(c).includes(term))
     && (!status || c.status === status) && (!from || day(c) >= from) && (!category || c.category === category));
   const sel = rows.find((c) => c.complaintId === picked) || rows[0];
   const count = (s) => (data ? all.filter((c) => c.status === s).length : null);
-  const view = (id) => api.complaint(id).then(setFull, (e) => setFull({ error: e.message }));
+  const empty = loading ? 'Loading…' : error ? 'Your complaints could not be loaded.'
+    : all.length ? 'No complaints match.' : 'You have not submitted any complaints yet.';
   return (
     <>
       <Banner icon={List} title="My" accent="Complaints" text="View and track the status of all your submitted complaints.">
@@ -161,16 +164,17 @@ export function MyComplaints() {
       </Banner>
       <Stats items={[[FileText, data && all.length, 'Total Complaints'], [Clock, count('UNDER_REVIEW'), 'Under Review'], [CheckCircle2, count('RESOLVED'), 'Resolved'], [AlertTriangle, count('SUBMITTED'), 'Pending', true]]} />
       <div className="filters">
-        <input aria-label="Search complaints" placeholder="Search by Complaint ID…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input aria-label="Search complaints" placeholder="Search by ID, title or category…" value={q} onChange={(e) => search(e.target.value)} />
         <Select aria-label="Status" value={status} onChange={setStatus} options={[['', 'All Status'], ['SUBMITTED', 'Submitted'], ['UNDER_REVIEW', 'Under Review'], ['RESOLVED', 'Resolved'], ['REJECTED', 'Rejected']]} />
         <label>From <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
         <Select aria-label="Category" value={category} onChange={setCategory} options={[['', 'All Fraud Categories'], ...CATEGORIES]} />
       </div>
       <Msg error={error} />
+      {error && <button className="btn small" onClick={reload}>Try again</button>}
       <Card title="All Submitted Complaints" icon={FileText}>
         <Table head={['Complaint ID', 'Fraud Category', 'Reported Date', 'Amount', 'Status', 'Action']} selected={sel?.complaintId} onRow={setPicked}
           rows={rows.map((c) => [c.complaintId, c.complaintId, c.category || c.title, date(day(c)), money(c.amount), <Badge value={c.status} />,
-            <button className="btn small" onClick={() => view(c.complaintId)}>View Details →</button>])} empty={data ? 'No complaints match.' : 'Loading…'} />
+            <button className="btn small" onClick={() => setParam('open', c.complaintId)}>View Details →</button>])} empty={empty} />
       </Card>
       {sel && (
         <Card title="Selected Complaint Overview">
@@ -180,11 +184,12 @@ export function MyComplaints() {
           </div>
         </Card>
       )}
-      {full && (
-        <Modal title={full.complaintId || 'Complaint'} onClose={() => setFull(null)}>
-          <Msg error={full.error} />
-          {!full.error && <>
-            <Details items={[['Title', full.title], ['Amount', money(full.amount)], ['Transaction ID', full.transactionId], ...paymentItems(full), ['Incident Date', date(full.incidentDate)], ['Status', <Badge value={full.status} />], ['Description', full.description], ['Investigator remark', full.remark], ['Evidence', full.evidence?.map((e) => e.fileName).join(', ') || 'None']]} />
+      {openId && (
+        <Modal title={openId} onClose={() => setParam('open', '')}>
+          <Msg error={detail.error} />
+          {!full && !detail.error && <p className="loading">Loading…</p>}
+          {full && <>
+            <Details items={[['Title', full.title], ['Amount', money(full.amount)], ['Transaction ID', full.transactionId], ['Incident Date', date(full.incidentDate)], ['Status', <Badge value={full.status} />], ['Description', full.description], ['Investigator remark', full.remark], ['Evidence', full.evidence?.map((e) => e.fileName).join(', ') || 'None']]} />
             <Link className="btn primary" to={`/user/evidence?complaint=${full.complaintId}`}>Add evidence</Link>
           </>}
         </Modal>
@@ -204,7 +209,10 @@ export function UploadEvidence() {
   const [error, setError] = useState('');
   const [ok, setOk] = useState('');
   const [busy, setBusy] = useState(false);
-  const evidence = detail.data?.evidence || [];
+  // Ignore the previous complaint's details while the next one is loading.
+  const complaint = detail.data?.complaintId === id ? detail.data : null;
+  const evidence = complaint?.evidence || [];
+  const lock = complaint?.evidenceLock;
   const clear = () => { setFiles([]); setNote(''); setSure(false); setError(''); setOk(''); };
 
   async function upload() {
@@ -224,7 +232,12 @@ export function UploadEvidence() {
     detail.reload();
     setBusy(false);
   }
-  const remove = (e) => window.confirm(`Delete ${e.fileName}?`) && api.deleteEvidence(id, e.evidenceId).then(detail.reload, (err) => setError(err.message));
+  // Reload after a refusal too: the complaint may have been resolved since the page loaded.
+  const remove = (e) => {
+    if (!window.confirm(`Delete ${e.fileName}?`)) return;
+    setError(''); setOk('');
+    api.deleteEvidence(id, e.evidenceId).then(detail.reload, (err) => { setError(err.message); detail.reload(); });
+  };
 
   return (
     <>
@@ -238,9 +251,10 @@ export function UploadEvidence() {
         <Drop files={files} setFiles={setFiles} onError={setError} />
       </div>
       <Card title="Uploaded Evidence">
+        {lock && <p role="note">{lock}</p>}
         <Table head={['File Name', 'File Size', 'Upload Date', 'Action']} empty={id ? 'No files uploaded yet.' : 'Select a complaint to see its evidence.'}
           rows={evidence.map((e) => [e.evidenceId, e.fileName, fileSize(e.size), dateTime(e.uploadedAt),
-            <button className="icon-btn" aria-label={`Delete ${e.fileName}`} onClick={() => remove(e)}><Trash2 size={16} /></button>])} />
+            <button className="icon-btn" aria-label={`Delete ${e.fileName}`} title={lock || `Delete ${e.fileName}`} disabled={!!lock} onClick={() => remove(e)}><Trash2 size={16} /></button>])} />
       </Card>
       <Card title="Evidence Description">
         <textarea rows="2" aria-label="Evidence description" placeholder="Briefly describe what these files show…" value={note} onChange={(e) => setNote(e.target.value)} />

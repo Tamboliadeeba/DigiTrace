@@ -145,6 +145,40 @@ describe('evidence', { skip: !url && 'TEST_DATABASE_URL is not set' }, () => {
     assert.equal((await upload('more.pdf', 'application/pdf', PDF)).status, 201);
   });
 
+  test('locks deletion by status and case, even through a direct request', async () => {
+    const { evidenceId } = (await upload('proof.pdf', 'application/pdf', PDF, { complaint: 'CMP002' })).body;
+    const stored = await files();
+    for (const [status, reason] of [['UNDER_REVIEW', /under review/], ['RESOLVED', /is resolved/], ['REJECTED', /was rejected/]]) {
+      await db.query('UPDATE complaints SET status = $1 WHERE complaint_id = $2', [status, 'CMP002']);
+      assert.match((await call('/CMP002', { token: asha })).body.evidenceLock, reason);
+      const res = await remove('CMP002', evidenceId);
+      assert.equal(res.status, 409, status);
+      assert.equal(res.body.code, 'EVIDENCE_LOCKED');
+      assert.match(res.body.error, reason);
+    }
+    assert.equal(await files(), stored);
+    assert.equal((await db.query('SELECT deleted_at FROM evidence WHERE evidence_id = $1', [evidenceId])).rows[0].deleted_at, null);
+    await db.query("UPDATE complaints SET status = 'RESOLVED' WHERE complaint_id = 'CMP002'");
+    const download = await fetch(base.replace('/complaints', `/investigator/complaints/CMP002/evidence/${evidenceId}`), { headers: { Authorization: `Bearer ${boss}` } });
+    assert.deepEqual(Buffer.from(await download.arrayBuffer()), PDF);
+  });
+
+  test('refuses a delete if the complaint is resolved while the request waits', async () => {
+    await db.query("UPDATE complaints SET status = 'SUBMITTED' WHERE complaint_id = 'CMP002'");
+    const { evidenceId } = (await upload('late.pdf', 'application/pdf', PDF, { complaint: 'CMP002' })).body;
+    assert.equal((await call('/CMP002', { token: asha })).body.evidenceLock, null);
+    const client = await db.connect();
+    await client.query('BEGIN');
+    await client.query("UPDATE complaints SET status = 'RESOLVED' WHERE complaint_id = 'CMP002'");
+    let done = false;
+    const pending = remove('CMP002', evidenceId).finally(() => { done = true; });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    assert.equal(done, false);
+    await client.query('COMMIT');
+    client.release();
+    assert.equal((await pending).status, 409);
+  });
+
   test('removes the file if the database save fails', async () => {
     await db.query('ALTER TABLE evidence ADD CONSTRAINT test_fail CHECK (false) NOT VALID');
     const before = await files();

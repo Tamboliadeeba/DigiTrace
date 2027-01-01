@@ -16,6 +16,7 @@ p { color: var(--lightblue); line-height: 1.6; }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 9px 18px; border: 1px solid var(--cyan); border-radius: 9px; background: transparent; color: var(--white); cursor: pointer; font-weight: 600; white-space: nowrap; }
 .btn:hover:not(:disabled) { box-shadow: 0 0 12px #27c5f577; }
 .btn:disabled { opacity: .45; cursor: default; }
+.icon-btn:disabled { opacity: .35; cursor: not-allowed; }
 .btn.primary { background: linear-gradient(90deg, var(--royal), var(--cyan)); border-color: var(--cyan); }
 .btn.gold { background: var(--gold); border-color: var(--gold); color: var(--deep); }
 .btn.small { padding: 5px 11px; font-size: 12px; }

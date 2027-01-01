@@ -1,5 +1,6 @@
 import { findComplaint, insertComplaint, listComplaints } from '../repositories/complaints.js';
 import { AppError } from '../utils/AppError.js';
+import { deletionLock } from './evidence.js';
 
 export async function createComplaint(db, user, input) {
   const created = await insertComplaint(db, user.id, input);
@@ -15,5 +16,6 @@ export async function complaintDetails(db, user, complaintId) {
     && await findComplaint(db, complaintId, user.role === 'investigator' ? null : user.id);
   // The same answer for "missing" and "not yours", so IDs cannot be probed.
   if (!complaint) throw new AppError(404, 'NOT_FOUND', 'Complaint not found.');
-  return complaint;
+  const { hasCase, ...fields } = complaint;
+  return { ...fields, evidenceLock: deletionLock(complaint) };
 }
