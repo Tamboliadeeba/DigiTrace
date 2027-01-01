@@ -276,3 +276,8 @@ input[role=switch]:checked { background: var(--cyan); } input[role=switch]:check
   .net-field { flex: 1 1 100%; }
   .net-stage .legend { font-size: 10px; gap: 2px; }
 }
+
+/* Case details: Transaction Summary card */
+.card.summary-card { background: linear-gradient(135deg, #0b3d2a, #125c3c); border-color: #2fbf78; border-left-width: 4px; color: #fff; padding: 18px 20px; }
+.card.summary-card h3, .card.summary-card dd { color: #fff; }
+.card.summary-card dt { color: #b7efd0; }
