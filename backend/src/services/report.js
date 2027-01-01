@@ -1,7 +1,6 @@
 // The case report. The preview and the PDF are both made from this one object.
 import { findDatasetRow, listTransactions } from '../repositories/analysisViews.js';
 
-export const DEFAULT_TITLE = 'Investigation Report';
 export const DISCLAIMER = 'This report is generated using automated transaction analysis and investigation data. It indicates suspicious patterns and does not constitute proof of fraud.';
 const LIMIT = 6;
 const MAX_TRANSFERS = 200;
@@ -79,14 +78,6 @@ function findingsOf(account, analysed, transactionId) {
   ];
 }
 
-const lines = (text) => text.split('\n').map((line) => line.trim()).filter(Boolean);
-
-// What an investigator saved for this case, if anything.
-export const savedReport = async (db, caseKey) => (await db.query(
-  `SELECT r.title, r.findings, r.reasons, r.remarks, r.recommended_action AS "recommendedAction", r.conclusion,
-          r.version, i.investigator_id AS "updatedBy", r.updated_at AS "updatedAt"
-   FROM case_reports r JOIN investigators i ON i.id = r.updated_by WHERE r.case_id = $1`, [caseKey])).rows[0] ?? null;
-
 // `item` is the case row from services/cases.js.
 export async function buildReport(db, item) {
   const complaint = (await db.query(
@@ -130,32 +121,7 @@ export async function buildReport(db, item) {
   }
   const analysed = activity(item.accountReference ? transactions : [], item.accountReference, complaint.transactionId);
   const day = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
-  // The generated text, replaced by the investigator's wherever one was saved.
-  const saved = await savedReport(db, item.id);
-  const system = {
-    title: DEFAULT_TITLE,
-    findings: findingsOf(item.accountReference, analysed, complaint.transactionId).join('\n'),
-    reasons: reasons.join('\n'),
-  };
-  const form = {
-    title: saved?.title ?? system.title,
-    findings: saved?.findings ?? system.findings,
-    reasons: saved?.reasons ?? system.reasons,
-    remarks: saved?.remarks ?? '',
-    recommendedAction: saved?.recommendedAction ?? '',
-    conclusion: saved?.conclusion ?? '',
-  };
   return {
-    title: form.title,
-    form,
-    system,
-    remarks: form.remarks,
-    recommendedAction: form.recommendedAction,
-    conclusion: form.conclusion,
-    revision: {
-      version: saved?.version ?? 0, updatedBy: saved?.updatedBy ?? null, updatedAt: saved?.updatedAt ?? null,
-      edited: ['title', 'findings', 'reasons'].filter((name) => saved?.[name] != null),
-    },
     reportId: `RPT-${item.caseId}-${day.replaceAll('-', '')}`,
     generatedOn: day,
     caseId: item.caseId,
@@ -172,10 +138,10 @@ export async function buildReport(db, item) {
       status: complaint.status ?? null, incidentDate: complaint.incidentDate ?? null,
     },
     suspect: { account: item.accountReference ?? null, riskScore: score, riskLevel: score === null ? null : result.riskLevel },
-    reasons: lines(form.reasons),
+    reasons,
     trail: item.accountReference ? moneyTrail(transactions, item.accountReference, complaint.transactionId) : [],
     analysis: analysed,
-    findings: lines(form.findings),
+    findings: findingsOf(item.accountReference, analysed, complaint.transactionId),
     history,
     evidence,
     disclaimer: DISCLAIMER,

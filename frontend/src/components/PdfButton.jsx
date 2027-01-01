@@ -6,12 +6,11 @@ import { save } from '../format.js';
 import { Msg } from './ui.jsx';
 
 // Give it key={caseId} so that a message never carries over to another case.
-export function PdfButton({ caseId, className = 'btn', confirmFirst, children }) {
+export function PdfButton({ caseId, className = 'btn' }) {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState({});
 
   async function download() {
-    if (confirmFirst && !window.confirm(confirmFirst)) return;
     setBusy(true); setResult({});
     const name = `DigiTrace_${caseId}_Report.pdf`;
     try {
@@ -24,7 +23,6 @@ export function PdfButton({ caseId, className = 'btn', confirmFirst, children })
   return (
     <>
       <button className={className} disabled={busy} onClick={download}><Download size={16} />{busy ? 'Preparing PDF…' : 'Download PDF'}</button>
-      {children}
       <Msg {...result} />
     </>
   );

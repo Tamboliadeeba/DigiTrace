@@ -10,7 +10,6 @@ try {
   // Fail at startup, not on the first login, if the database is unreachable or not migrated.
   await db.query('SELECT 1 FROM users, investigators, analysis_results LIMIT 1');
   await db.query('SELECT content FROM evidence LIMIT 0'); // added by migration 013
-  await db.query('SELECT 1 FROM case_reports LIMIT 0'); // added by migration 014
   await failInterruptedJobs(db);
   const server = createServer(createApp(config, { db }));
 

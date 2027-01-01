@@ -18,7 +18,7 @@ const when = (value) => (!value ? 'Not available' : new Date(value).toLocaleStri
 export function renderReport(r) {
   const doc = new PDFDocument({
     size: 'A4', bufferPages: true, margins: { top: TOP, bottom: BOTTOM, left: LEFT, right: LEFT },
-    info: { Title: `DigiTrace ${r.title ?? 'Investigation Report'} ${r.caseId}`, Author: 'DigiTrace' },
+    info: { Title: `DigiTrace Investigation Report ${r.caseId}`, Author: 'DigiTrace' },
   });
   const chunks = [];
   const done = new Promise((resolve, reject) => {
@@ -70,17 +70,10 @@ export function renderReport(r) {
   };
   const fields = (pairs) => table(null, pairs, [140, width - 140]);
 
-  // Text the investigator typed, one paragraph per line.
-  const written = (value) => text(value || 'Not recorded.');
-
   const c = r.complaint;
-  if (r.title && r.title !== 'Investigation Report') {
-    doc.font('Helvetica-Bold').fontSize(16).fillColor(NAVY).text(clean(r.title), LEFT, doc.y, { width });
-  }
-  const edit = r.revision?.updatedBy ? [['Last edited', `${when(r.revision.updatedAt)} by ${r.revision.updatedBy}`]] : [];
   heading('Report information');
   fields([['Report ID', r.reportId], ['Case ID', r.caseId], ['Generated on', when(r.generatedOn)], ['Investigation status', label(r.status)],
-    ['Case created', when(r.createdAt)], ['Assigned investigator', r.investigator], ['Fraud category', r.fraudCategory], ['Dataset', r.datasetId], ...edit]);
+    ['Case created', when(r.createdAt)], ['Assigned investigator', r.investigator], ['Fraud category', r.fraudCategory], ['Dataset', r.datasetId]]);
 
   heading('Complainant');
   fields([['Name', c.complainant], ['Email', c.email], ['Mobile', c.mobile]]);
@@ -124,14 +117,7 @@ export function renderReport(r) {
     if (stage.more) text(`${stage.more} more account links are not shown.`, { color: MUTED, size: 8.5 });
   });
 
-  heading('Investigator remarks');
-  written(r.remarks);
-  heading('Recommended action');
-  written(r.recommendedAction);
-  heading('Investigation conclusion');
-  written(r.conclusion);
-
-  heading('Case history');
+  heading('Investigator remarks and history');
   if (r.history.length) {
     table(['Date and time', 'Action', 'By', 'Remark'],
       r.history.map((h) => [when(h.at), label(h.action), h.by, h.remark || '-']), [105, 95, 60, width - 260]);

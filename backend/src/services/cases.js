@@ -2,9 +2,8 @@
 import { findDatasetRow } from '../repositories/analysisViews.js';
 import { findInvestigatorKey } from '../repositories/investigator.js';
 import { AppError } from '../utils/AppError.js';
-import { buildReport, savedReport } from './report.js';
+import { buildReport } from './report.js';
 import { renderReport } from './reportPdf.js';
-import { readReportEdit, REPORT_FIELDS } from '../validators/report.js';
 
 const notFound = () => new AppError(404, 'NOT_FOUND', 'Case not found.');
 
@@ -161,43 +160,6 @@ export async function updateCase(db, investigatorId, caseId, body = {}) {
 }
 
 export const caseReportPreview = async (db, caseId) => buildReport(db, await findCase(db, caseId));
-
-// Saves the investigator's text for one case. Complaint details, account and
-// transaction IDs and risk scores are never written here.
-export async function saveReport(db, investigatorId, caseId, body) {
-  const { version, changes } = readReportEdit(body);
-  const item = await findCase(db, caseId);
-  const { system } = await buildReport(db, item);
-  await inTransaction(db, investigatorId, async (client, investigatorKey) => {
-    // Lock the case so that two saves cannot both pass the version check.
-    await client.query('SELECT 1 FROM cases WHERE id = $1 FOR UPDATE', [item.id]);
-    const current = await savedReport(client, item.id);
-    const next = Object.fromEntries(REPORT_FIELDS.map(([name]) => [name, current?.[name] ?? null]));
-    for (const [name, value] of Object.entries(changes)) {
-      // Empty, or the same as the generated text, means "not edited".
-      next[name] = !value || value === system[name] ? null : value;
-    }
-    const changed = REPORT_FIELDS.map(([name]) => name).filter((name) => next[name] !== (current?.[name] ?? null));
-    if (!changed.length) return; // a repeated submit changes nothing
-    if (version !== (current?.version ?? 0)) {
-      throw new AppError(409, 'REPORT_CHANGED',
-        'This report was saved by someone else, or in another tab, after you opened it. Copy your text, then reload the report.');
-    }
-    const columns = REPORT_FIELDS.map(([, column]) => column);
-    await client.query(
-      `INSERT INTO case_reports (case_id, updated_by, ${columns.join(', ')})
-       VALUES ($1, $2, ${columns.map((_, i) => `$${i + 3}`).join(', ')})
-       ON CONFLICT (case_id) DO UPDATE SET version = case_reports.version + 1, updated_by = EXCLUDED.updated_by,
-         ${columns.map((c) => `${c} = EXCLUDED.${c}`).join(', ')}`,
-      [item.id, investigatorKey, ...REPORT_FIELDS.map(([name]) => next[name])]);
-    // The audit log cannot be altered, so it keeps what each save replaced.
-    await client.query(
-      `INSERT INTO audit_logs (actor_investigator_id, action, entity_type, entity_id, details)
-       VALUES ($1, 'REPORT_EDITED', 'case', $2, $3)`,
-      [investigatorKey, caseId, { fields: changed, previous: Object.fromEntries(changed.map((n) => [n, current?.[n] ?? null])) }]);
-  });
-  return buildReport(db, item);
-}
 
 // The PDF is made here, so a download does not depend on the Python service.
 export async function caseReport(db, investigatorId, caseId) {
