@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import cytoscape from 'cytoscape';
 import { AlertTriangle, ArrowLeftRight, ArrowRight, BarChart3, Brain, CheckCircle2, Flag, Gauge, IndianRupee, Info, RefreshCw, Search, Share2, ShieldCheck, Upload, Users, ZoomIn, ZoomOut } from 'lucide-react';
 import { api } from '../../api/index.js';
 import { useLoad } from '../../hooks.js';
@@ -8,6 +7,7 @@ import { Banner, Card, Details, Modal, Msg, Score, Select, Stats, Table } from '
 import { Bars, Donut, Lines } from '../../components/charts.jsx';
 import { latestDataset, rememberDataset } from '../../dataset.js';
 import { date, dateTime, money } from '../../format.js';
+import NetworkGraph from './NetworkGraph.jsx';
 import AccountResults from './AccountResults.jsx';
 
 const sum = (list) => list.reduce((s, e) => s + e.amount, 0);
@@ -178,8 +178,6 @@ export function Mules() {
   );
 }
 
-const NODE = { HIGH: '#F5C84C', MEDIUM: '#27C5F5', LOW: '#1769AA' };
-
 export function Network() {
   const d = useDataset();
   const [params] = useSearchParams();
@@ -188,47 +186,9 @@ export function Network() {
   const [risk, setRisk] = useState('');
   const [links, setLinks] = useState('all');
   const [labels, setLabels] = useState('ids');
-  const box = useRef(null);
   const cy = useRef(null);
   const selected = d.nodes.some((n) => n.id === picked) ? picked : d.accounts[0]?.accountId;
   const detail = useLoad(() => (selected ? api.account(d.id, selected) : Promise.resolve(null)), [d.id, selected]);
-  const key = useMemo(() => JSON.stringify([d.nodes, d.edges]), [d.nodes, d.edges]);
-
-  useEffect(() => {
-    const graph = cytoscape({
-      container: box.current,
-      elements: [...d.nodes.map((n) => ({ data: { id: n.id, color: NODE[n.riskLevel] || '#A9D8FF', level: n.riskLevel } })),
-        ...d.edges.map((e) => ({ data: { id: `e-${e.id}`, source: e.source, target: e.target, amount: money(e.amount) } }))],
-      style: [
-        { selector: 'node', style: { 'background-color': '#0B2345', 'border-width': 4, 'border-color': 'data(color)', width: 46, height: 46, color: '#fff', 'font-size': 12, 'text-valign': 'bottom', 'text-margin-y': 6, label: 'data(id)' } },
-        { selector: 'edge', style: { width: 1.5, 'line-color': '#27C5F5', 'target-arrow-color': '#27C5F5', 'target-arrow-shape': 'triangle', 'curve-style': 'bezier', 'font-size': 10, color: '#A9D8FF' } },
-        { selector: 'node.nolabel', style: { label: '' } },
-        { selector: 'edge.amounts', style: { label: 'data(amount)' } },
-        { selector: '.picked', style: { width: 66, height: 66, 'background-color': '#1769AA' } },
-        { selector: '.faded', style: { opacity: 0.15 } },
-        { selector: '.hidden', style: { display: 'none' } },
-      ],
-      layout: { name: 'cose', animate: false, padding: 40, nodeRepulsion: () => 12000 },
-      wheelSensitivity: 0.2,
-    });
-    graph.on('tap', 'node', (e) => setPicked(e.target.id()));
-    cy.current = graph;
-    return () => graph.destroy();
-  }, [key]);
-
-  useEffect(() => {
-    const g = cy.current;
-    if (!g) return;
-    g.elements().removeClass('picked faded hidden nolabel amounts');
-    if (labels === 'none') g.nodes().addClass('nolabel');
-    if (labels === 'all') g.edges().addClass('amounts');
-    if (risk) g.nodes().filter((n) => n.data('level') !== risk).addClass('faded');
-    const node = selected && g.getElementById(selected);
-    node?.addClass('picked');
-    if (links === 'none') g.edges().addClass('hidden');
-    if (node && links === 'in') g.edges().difference(node.incomers('edge')).addClass('hidden');
-    if (node && links === 'out') g.edges().difference(node.outgoers('edge')).addClass('hidden');
-  }, [key, selected, risk, links, labels]);
 
   const zoom = (factor) => cy.current.zoom({ level: cy.current.zoom() * factor, renderedPosition: { x: cy.current.width() / 2, y: cy.current.height() / 2 } });
   const search = (e) => {
@@ -252,7 +212,7 @@ export function Network() {
       </form>
       <div className="grid three-one">
         <Card className="graph-card">
-          <div ref={box} className="graph" />
+          <NetworkGraph cy={cy} nodes={d.nodes} edges={d.edges} selected={selected} onSelect={setPicked} risk={risk} links={links} labels={labels} />
           <ul className="legend">{[['#F5C84C', 'High-Risk Mule Account'], ['#27C5F5', 'Suspicious Account'], ['#1769AA', 'Normal Account']].map(([c, t]) => <li key={t}><i style={{ background: c }} />{t}</li>)}</ul>
         </Card>
         <Card title="Selected Account" icon={Users}>

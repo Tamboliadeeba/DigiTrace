@@ -36,7 +36,11 @@ async function findCase(db, caseId) {
 
 export async function caseDetails(db, caseId) {
   const { id, ...item } = await findCase(db, caseId);
-  return { ...item, history: await history(db, id) };
+  const complaint = (await db.query(
+    `SELECT title, description, category, amount::float8 AS amount, to_char(incident_date, 'YYYY-MM-DD') AS "incidentDate",
+            transaction_id AS "transactionId", status
+     FROM complaints WHERE complaint_id = $1`, [item.complaintId])).rows[0] ?? null;
+  return { ...item, complaint, history: await history(db, id) };
 }
 
 async function inTransaction(db, investigatorId, work) {
@@ -104,6 +108,9 @@ export async function updateCase(db, investigatorId, caseId, body = {}) {
   return inTransaction(db, investigatorId, async (client, investigatorKey) => {
     const current = (await client.query('SELECT status FROM cases WHERE id = $1 FOR UPDATE', [id])).rows[0];
     if (current.status === body.status && !remark) return { caseId, status: current.status };
+    if (current.status !== body.status && !remark) {
+      throw new AppError(400, 'VALIDATION_ERROR', 'A remark is required to close or reopen a case.');
+    }
     const action = current.status === body.status ? 'CASE_UPDATED' : body.status === 'CLOSED' ? 'CASE_CLOSED' : 'CASE_REOPENED';
     try {
       await client.query(

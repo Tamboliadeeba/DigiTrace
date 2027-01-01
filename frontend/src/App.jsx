@@ -14,6 +14,7 @@ const overview = () => import('./pages/investigator/Overview.jsx');
 const analysis = () => import('./pages/investigator/Analysis.jsx');
 const manage = () => import('./pages/investigator/Manage.jsx');
 
+const cases = () => import('./pages/investigator/Cases.jsx');
 const signals = () => import('./pages/investigator/Signals.jsx');
 
 const USER = [
@@ -27,9 +28,9 @@ const USER = [
 ];
 const INVESTIGATOR = [
   ['dashboard', page(overview, 'Dashboard')],
-  ['upload', page(() => import('./pages/investigator/UploadScore.jsx'), 'UploadScore')],
   ['complaints', page(overview, 'ComplaintReview')],
-  ['cases', page(overview, 'Cases')],
+  ['cases', page(cases, 'Cases')],
+  ['cases/:caseId', page(cases, 'CaseDetails')],
   ['transactions', page(analysis, 'Transactions')],
   ['mules', page(analysis, 'Mules')],
   ['network', page(analysis, 'Network')],

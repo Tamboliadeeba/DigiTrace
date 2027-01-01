@@ -13,9 +13,11 @@ const TYPES = ['Account Investigation Report', 'Transaction Analysis Report', 'N
 const SECTIONS = ['Transaction Analysis', 'Risk Assessment', 'Network Visualization'];
 
 export function Reports() {
+  // A case page can link here with ?caseId=CASE001.
+  const preset = new URLSearchParams(window.location.search).get('caseId') || '';
   const cases = useLoad(() => api.cases().then((d) => d.cases));
   const [history, setHistory] = useState(readHistory);
-  const [form, setForm] = useState({ caseId: '', account: '', type: TYPES[0], from: '', sections: SECTIONS });
+  const [form, setForm] = useState({ caseId: preset, account: '', type: TYPES[0], from: '', sections: SECTIONS });
   const [error, setError] = useState('');
   const set = (k) => (v) => setForm((f) => ({ ...f, [k]: v?.target ? v.target.value : v }));
   const keep = (list) => { setHistory(list); localStorage.setItem(HISTORY, JSON.stringify(list)); };
