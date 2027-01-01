@@ -130,10 +130,6 @@ function MoneyTrail({ datasetId, suspect }) {
   const info = account.data?.accountId === picked.account ? account.data : null;
   return (
     <>
-      <Card title="Transaction Summary">
-        <Details items={[['Transactions', own.length], ['Money received', total(inn)], ['Money sent', total(out)],
-          ['Senders', new Set(inn.map((e) => e.source)).size], ['Receivers', new Set(out.map((e) => e.target)).size]]} />
-      </Card>
       <div className="grid three-one">
         <Card title="Money Trail" icon={Share2} action={<button className="btn small" onClick={() => setWhole(!whole)}>{whole ? 'Show near suspect' : 'Show all accounts'}</button>}>
           <p className="hint">The diamond is the suspect account. Arrows point the way money moved. Select an account or arrow for details.</p>
@@ -149,6 +145,10 @@ function MoneyTrail({ datasetId, suspect }) {
       <Card title="Transfers In Time Order">
         <Table head={['Date & Time', 'From', 'To', 'Amount', 'Reference']} selected={picked.edge} onRow={(id) => setPicked({ edge: id })} empty="No transfers for this account."
           rows={edges.map((e) => [e.id, dateTime(e.timestamp), e.source, e.target, money(e.amount), e.id])} />
+      </Card>
+      <Card title="Transaction Summary" className="summary-card">
+        <Details items={[['Transactions', own.length], ['Money received', total(inn)], ['Money sent', total(out)],
+          ['Senders', new Set(inn.map((e) => e.source)).size], ['Receivers', new Set(out.map((e) => e.target)).size]]} />
       </Card>
     </>
   );
@@ -178,7 +178,7 @@ export function CaseDetails() {
   }
 
   return (
-    <>
+    <div className="case-page">
       <div className="filters">
         {back}
         <button className="btn primary" onClick={() => navigate(`/investigator/reports?caseId=${c.caseId}`)}><FileText size={16} />Go to Report</button>
@@ -188,7 +188,7 @@ export function CaseDetails() {
         <Details items={[['Fraud Category', c.fraudCategory], ['Suspect Account', c.accountReference], ['Risk Score', <Score value={c.riskScore} />], ['Risk Level', <Level score={c.riskScore} />],
           ['Money received', money(account?.totalIn)], ['Money sent', money(account?.totalOut)], ['Dataset', c.datasetId], ['Investigator', c.assignedInvestigator], ['Created', dateTime(c.createdAt)]]} />
       </Card>
-      <div className="grid three">
+      <div className="grid case-info">
         <Card title="Why Was This Account Flagged?">
           <Msg error={suspect.error} />
           {!c.accountReference ? <p>No suspect account is linked to this case.</p>
@@ -217,6 +217,6 @@ export function CaseDetails() {
           </span>
         </div>
       </Card>
-    </>
+    </div>
   );
 }

@@ -276,3 +276,22 @@ input[role=switch]:checked { background: var(--cyan); } input[role=switch]:check
   .net-field { flex: 1 1 100%; }
   .net-stage .legend { font-size: 10px; gap: 2px; }
 }
+
+/* Case details: Transaction Summary card */
+.card.summary-card { background: linear-gradient(135deg, #0b3d2a, #125c3c); border-color: #2fbf78; border-left-width: 4px; color: #fff; padding: 18px 20px; }
+.card.summary-card h3, .card.summary-card dd { color: #fff; }
+.card.summary-card dt { color: #b7efd0; }
+
+/* Case details: compact layout */
+.case-page > * + * { margin-top: 10px !important; }
+.case-page .card { padding: 10px 12px; }
+.case-page .card > header { margin-bottom: 8px; }
+.case-page .grid { gap: 10px; }
+.case-page .grid > div > * + * { margin-top: 10px; }
+.case-page p { line-height: 1.45; }
+.case-page .details { gap: 6px 14px; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+.case-page .details dd { margin-top: 0; font-size: 13px; line-height: 1.35; }
+.case-info { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; }
+.case-info .reasons { display: block; columns: 280px 2; column-gap: 14px; }
+.case-info .reasons li { break-inside: avoid; margin-bottom: 6px; padding-left: 8px; font-size: 13px; line-height: 1.4; }
+@media (max-width: 1100px) { .case-info { grid-template-columns: minmax(0, 1fr); } }
