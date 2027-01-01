@@ -3,6 +3,7 @@ import { findDatasetRow } from '../repositories/analysisViews.js';
 import { findInvestigatorKey } from '../repositories/investigator.js';
 import { AppError } from '../utils/AppError.js';
 import { buildReport } from './report.js';
+import { renderReport } from './reportPdf.js';
 
 const notFound = () => new AppError(404, 'NOT_FOUND', 'Case not found.');
 
@@ -160,25 +161,10 @@ export async function updateCase(db, investigatorId, caseId, body = {}) {
 
 export const caseReportPreview = async (db, caseId) => buildReport(db, await findCase(db, caseId));
 
-export async function caseReport(db, config, investigatorId, caseId) {
+// The PDF is made here, so a download does not depend on the Python service.
+export async function caseReport(db, investigatorId, caseId) {
   const item = await findCase(db, caseId);
-  if (!config.analysisUrl) throw new AppError(503, 'REPORT_UNAVAILABLE', 'The report service is not set up.');
-  const payload = await buildReport(db, item);
-  let response, bytes;
-  try {
-    response = await fetch(`${config.analysisUrl}/internal/report`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Internal-Secret': config.analysisSecret },
-      body: JSON.stringify(payload), redirect: 'error', signal: AbortSignal.timeout(config.analysisTimeoutMs),
-    });
-    bytes = Buffer.from(await response.arrayBuffer());
-  } catch {
-    throw new AppError(503, 'REPORT_UNAVAILABLE', 'The report service is not reachable. Start the Python service.');
-  }
-  if (!response.ok || bytes.subarray(0, 4).toString() !== '%PDF') {
-    console.error(`Report for ${caseId} failed (${response.status}): ${bytes.toString().slice(0, 300)}`);
-    throw new AppError(502, 'REPORT_FAILED', 'The report could not be generated.');
-  }
+  const bytes = await renderReport(await buildReport(db, item));
   await inTransaction(db, investigatorId, (client, key) => record(client, item.id, key, caseId, 'REPORT_GENERATED'));
   return bytes;
 }

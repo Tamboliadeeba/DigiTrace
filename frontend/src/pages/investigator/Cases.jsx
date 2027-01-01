@@ -5,7 +5,8 @@ import { api } from '../../api/index.js';
 import { useLoad } from '../../hooks.js';
 import { Badge, Banner, Card, Details, Field, Modal, Msg, Score, Select, Stats, Table } from '../../components/ui.jsx';
 import { latestDataset } from '../../dataset.js';
-import { date, dateTime, label, money, save } from '../../format.js';
+import { date, dateTime, label, money } from '../../format.js';
+import { PdfButton } from '../../components/PdfButton.jsx';
 import { paymentItems } from '../../complaint.js';
 import NetworkGraph from './NetworkGraph.jsx';
 
@@ -191,7 +192,6 @@ export function CaseDetails() {
   const [remark, setRemark] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [pdfError, setPdfError] = useState('');
   const back = <Link className="btn" to="/investigator/cases">Back to cases</Link>;
   if (!c) return <>{back}{load.error ? <Msg error={load.error} /> : <p className="empty">Loading…</p>}</>;
   const isOpen = c.status === 'OPEN';
@@ -211,9 +211,8 @@ export function CaseDetails() {
       <div className="filters">
         {back}
         <button className="btn primary" onClick={() => navigate(`/investigator/reports?caseId=${c.caseId}`)}><FileText size={16} />Go to Report</button>
-        <button className="btn" onClick={() => { setPdfError(''); api.casePdf(c.caseId).then((b) => save(b, `${c.caseId}-report.pdf`), (e) => setPdfError(e.message)); }}>Download PDF</button>
+        <PdfButton key={c.caseId} caseId={c.caseId} />
       </div>
-      <Msg error={pdfError} />
       <Card title={c.caseId} icon={Folder} action={<Badge value={c.status} />}>
         <Details items={[['Fraud Category', c.fraudCategory], ['Case Status', label(c.status)], ['Suspect Account', c.accountReference], ['Selected by', { MANUAL: 'Investigator (manual)', COMPLAINT_TRANSACTION: 'Complaint transaction' }[c.suspectSource]],
           ['Risk Score', <Score value={c.riskScore} level={c.riskLevel} />], ['Risk Level', <Level level={c.riskLevel} />],
