@@ -1,35 +1,33 @@
-# DigiTrace Help & Support
+# Complaint statistics fix
 
-Copy `backend/support` into your backend and `frontend/src/features/support` into your frontend.
+These are new files. Your existing dashboard needs the two small edits below.
 
-## Backend
-    npm install express pg
-    psql "$DATABASE_URL" -f backend/support/schema.sql
+## 1. Backend: in your user dashboard controller
+Check `TABLE` and `OWNER_COLUMN` at the top of `stats.js`, then add:
 
-    const { Pool } = require('pg');
-    const supportRouter = require('./support/routes');
-    app.use('/api/support', supportRouter({
-      pool: new Pool({ connectionString: process.env.DATABASE_URL }),
-      requireAuth: yourExistingAuthMiddleware, // sets req.user = { id, role }
-      staffRoles: ['SUPPORT', 'ADMIN'],        // use your real role names
-    }));
+    const { userComplaintStats } = require('../complaint-stats/stats'); // adjust path
 
-These files use CommonJS. With `"type": "module"`, rename them to `.cjs`.
-If you use cookie sessions, apply your existing CSRF protection to these routes.
+    const stats = await userComplaintStats(pool, req.user.id);
+    res.json({ ...existingData, ...stats });
 
-## Frontend
-    import { configureSupport } from './features/support/api';
-    import { HelpSupportPage, MySupportRequests, SupportDesk } from './features/support/SupportPages';
+Keep your existing authentication on the route. Remove the old complaint total query,
+and make sure no old `totalComplaints` field overrides `stats`.
+The file is CommonJS; with `"type": "module"`, rename it to `.cjs`.
 
-    configureSupport({ getHeaders: () => ({ Authorization: `Bearer ${yourToken()}` }) });
+## 2. Frontend: in your user dashboard component
+    import ComplaintStats from './features/complaint-stats/ComplaintStats'; // adjust path
 
-Render the three pages from your dashboard navigation, replacing the old support form with
-`HelpSupportPage`. Show `SupportDesk` only to staff (the server also enforces this).
-In development, proxy `/api/support` to the backend in vite.config.js.
+    <ComplaintStats stats={dashboardData} cardClassName="your-card-class" />
 
-## Test (use a test database)
-    TEST_DATABASE_URL=postgres://... node --test backend/support/support.test.js
+Replace the old complaint cards and chart with this. Fetch the dashboard data when the
+page loads and again after a status change.
 
-## Not included
-Email notifications: no inbox or mail service has been verified, so nothing is sent and no
-delivery is claimed. The staff list shows the newest 200 matches.
+## Investigator dashboard
+Nothing changes automatically. Where it shows complaint counts, keep its current access
+check and rule: `countComplaints(pool, { column: 'your_assignee_column', value: req.user.id })`,
+or `countComplaints(pool, null)` only if investigators may already see all complaints.
+
+## Test
+    TEST_DATABASE_URL=postgres://... node --test backend/complaint-stats/stats.test.js
+
+The total is the sum of the four statuses. A row with any other or empty status is not counted.
