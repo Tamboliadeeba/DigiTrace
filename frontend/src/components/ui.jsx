@@ -16,8 +16,9 @@ export function Banner({ icon: Icon, title, accent, text, children }) {
 export function Stats({ items }) {
   return (
     <div className="stats" style={{ '--n': items.length }}>
-      {items.map(([Icon, value, text, gold]) => (
-        <article key={text} className={`stat ${gold ? 'gold' : ''}`}>
+      {/* tone: true for gold, or a colour name such as 'violet' */}
+      {items.map(([Icon, value, text, tone]) => (
+        <article key={text} className={`stat ${tone === true ? 'gold' : tone ? `tone ${tone}` : ''}`}>
           <Icon size={34} />
           <div><strong>{value ?? '—'}</strong><span>{text}</span></div>
           <svg viewBox="0 0 80 30" aria-hidden="true"><path d="M2 26l12-7 10 3 12-10 11 4 13-9 8 3 10-8" /></svg>

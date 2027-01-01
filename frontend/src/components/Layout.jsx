@@ -20,7 +20,8 @@ export const useNotes = () => useContext(Notes);
 export default function Layout({ role }) {
   const session = getSession();
   const navigate = useNavigate();
-  const section = useLocation().pathname.split('/')[2];
+  const { pathname, search: address } = useLocation();
+  const section = pathname.split('/')[2];
   const [open, setOpen] = useState(() => window.innerWidth > 1000);
   const [menu, setMenu] = useState(false);
   const [query, setQuery] = useState('');
@@ -36,6 +37,9 @@ export default function Layout({ role }) {
     window.addEventListener('offline', update);
     return () => { window.removeEventListener('online', update); window.removeEventListener('offline', update); };
   }, []);
+
+  // Keeps the search box in step with the address, for example after "Clear filters".
+  useEffect(() => { setQuery(new URLSearchParams(address).get('q') || ''); }, [address]);
 
   const unread = items.filter((n) => !n.read).length;
   const markRead = async (ids) => { await Promise.all(ids.map((i) => api.markRead(i))); await load(); };

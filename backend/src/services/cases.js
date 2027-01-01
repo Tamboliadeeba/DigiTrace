@@ -7,9 +7,9 @@ import { buildReport } from './report.js';
 const notFound = () => new AppError(404, 'NOT_FOUND', 'Case not found.');
 
 const SELECT = `
-  SELECT k.id, k.case_id AS "caseId", k.status, c.complaint_id AS "complaintId", d.dataset_id AS "datasetId",
+  SELECT k.id, k.case_id AS "caseId", k.status, k.suspect_source AS "suspectSource", c.complaint_id AS "complaintId", d.dataset_id AS "datasetId",
          a.account_ref AS "accountReference", k.fraud_category AS "fraudCategory", r.risk_score AS "riskScore",
-         i.investigator_id AS "assignedInvestigator",
+         r.risk_level AS "riskLevel", i.investigator_id AS "assignedInvestigator",
          (SELECT count(*)::int FROM transactions t WHERE t.dataset_id = k.dataset_id) AS "transactionCount",
          k.created_at AS "createdAt", k.updated_at AS "updatedAt"
   FROM cases k
@@ -24,9 +24,19 @@ const history = async (db, key) => (await db.query(
    FROM case_history h JOIN investigators i ON i.id = h.investigator_id
    WHERE h.case_id = $1 ORDER BY h.id`, [key])).rows;
 
-export const listCases = async (db) => ({
-  cases: (await db.query(`${SELECT} ORDER BY k.id DESC`)).rows.map(({ id, ...item }) => item),
-});
+// Dashboard counts cover every case, whatever the page is filtering on.
+const STATS = `
+  SELECT count(*)::int AS total,
+         count(*) FILTER (WHERE k.status = 'OPEN')::int AS active,
+         count(*) FILTER (WHERE k.status = 'OPEN' AND r.risk_level = 'HIGH')::int AS "highRiskOpen",
+         count(*) FILTER (WHERE k.status = 'CLOSED')::int AS resolved
+  FROM cases k
+  LEFT JOIN latest_account_risk r ON r.account_id = k.account_id`;
+
+export async function listCases(db) {
+  const [cases, stats] = await Promise.all([db.query(`${SELECT} ORDER BY k.id DESC`), db.query(STATS)]);
+  return { cases: cases.rows.map(({ id, ...item }) => item), stats: stats.rows[0] };
+}
 
 async function findCase(db, caseId) {
   const row = /^CASE\d{3,19}$/.test(caseId) && (await db.query(`${SELECT} WHERE k.case_id = $1`, [caseId])).rows[0];
@@ -84,17 +94,18 @@ async function findSuspect(client, datasetKey, transactionRef, chosen) {
     const account = (await client.query(
       'SELECT id FROM accounts WHERE dataset_id = $1 AND account_ref = $2', [datasetKey, chosen])).rows[0];
     if (!account) throw new AppError(400, 'VALIDATION_ERROR', `Account ${chosen.slice(0, 100)} is not in this dataset.`);
-    return account.id;
+    return { id: account.id, source: 'MANUAL', note: `Suspect ${chosen} was selected manually.` };
   }
   const ref = (transactionRef ?? '').trim();
   const paid = ref && (await client.query(
     `SELECT to_account_id AS id FROM transactions WHERE dataset_id = $1 AND lower(transaction_ref) = lower($2)
      ORDER BY (transaction_ref = $2) DESC, id LIMIT 1`, [datasetKey, ref])).rows[0];
   if (!paid) {
-    throw new AppError(400, 'VALIDATION_ERROR',
-      "The complaint's transaction ID is not in this dataset. Enter the suspect account.");
+    // 422 tells the form to offer the list of accounts.
+    throw new AppError(422, 'TRANSACTION_NOT_FOUND',
+      "The complaint's transaction ID is not in this dataset. Select the suspect account.");
   }
-  return paid.id;
+  return { id: paid.id, source: 'COMPLAINT_TRANSACTION', note: null };
 }
 
 export async function createCase(db, investigatorId, body = {}) {
@@ -111,14 +122,14 @@ export async function createCase(db, investigatorId, body = {}) {
     let made;
     try {
       made = (await client.query(
-        `INSERT INTO cases (complaint_id, dataset_id, assigned_investigator_id, account_id, fraud_category)
-         VALUES ($1, $2, $3, $4, $5) RETURNING id, case_id AS "caseId", status`,
-        [complaint.id, dataset.id, investigatorKey, suspect, (complaint.category || complaint.title).slice(0, 100)])).rows[0];
+        `INSERT INTO cases (complaint_id, dataset_id, assigned_investigator_id, account_id, fraud_category, suspect_source)
+         VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, case_id AS "caseId", status`,
+        [complaint.id, dataset.id, investigatorKey, suspect.id, (complaint.category || complaint.title).slice(0, 100), suspect.source])).rows[0];
     } catch (err) {
       if (err.code === '23505') throw new AppError(409, 'CASE_EXISTS', 'This complaint already has an open case.');
       throw err;
     }
-    await record(client, made.id, investigatorKey, made.caseId, 'CASE_CREATED');
+    await record(client, made.id, investigatorKey, made.caseId, 'CASE_CREATED', suspect.note);
     return { caseId: made.caseId, status: made.status };
   });
 }
