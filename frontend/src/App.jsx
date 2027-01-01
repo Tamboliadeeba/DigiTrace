@@ -38,7 +38,7 @@ const INVESTIGATOR = [
   ['risk-alerts', page(signals, 'RiskAlerts')],
   ['rules', page(signals, 'FraudRules')],
   ['model', page(signals, 'ModelMonitoring')],
-  ['reports', page(manage, 'Reports')],
+  ['reports', page(() => import('./pages/investigator/Report.jsx'), 'Report')],
   ['alerts', page(notes, 'Alerts')],
   ['profile', page(manage, 'InvestigatorProfile')],
   ['settings', page(manage, 'Settings')],
