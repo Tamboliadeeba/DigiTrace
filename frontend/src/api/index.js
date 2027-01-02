@@ -36,6 +36,7 @@ export const api = {
   graph: (ds) => request(`/datasets/${id(ds)}/graph`),
 
   createCase: (body) => post('/cases', body),
+  matchComplaint: (cid) => request(`/cases/match?complaintId=${id(cid)}`), // EXTRA
   cases: () => request('/cases'), // EXTRA
   caseById: (c) => request(`/cases/${id(c)}`),
   updateCase: (c, body) => patch(`/cases/${id(c)}`, body),

@@ -11,6 +11,8 @@
     "start": "node server.js",
     "migrate": "node scripts/migrate.js",
     "migrate:down": "node scripts/rollback.js",
+    "sync-demo": "node scripts/sync-demo.js",
+    "check-links": "node scripts/sync-demo.js --check",
     "cleanup:evidence": "node scripts/cleanup-evidence.js",
     "create-investigator": "node scripts/create-investigator.js",
     "test": "node --test"

@@ -207,6 +207,8 @@ async function route(method, p, query, data, token) {
     return json(200, { ...x, totalIn: sum('target'), totalOut: sum('source') });
   }
   if (root === 'cases') {
+    // Demo mode has no transaction lookup; the form keeps its manual fields.
+    if (a?.startsWith('match')) return json(200, { complaintTransactionId: null, match: null });
     if (!a && method === 'GET') {
       const cases = db.cases.map((k) => ({ ...k, riskLevel: k.riskScore == null ? null : k.riskScore >= 70 ? 'HIGH' : k.riskScore >= 40 ? 'MEDIUM' : 'LOW' }));
       const count = (test) => cases.filter(test).length;

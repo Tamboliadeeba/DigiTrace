@@ -58,6 +58,11 @@ Upload `samples/phase10_sample.csv` on **Upload & Score** to check the setup. Th
 (save Excel files as CSV). Columns: `transaction_id, from_account, to_account, amount, timestamp`,
 with a time zone on every timestamp.
 
+## Complaint and transaction links
+A case finds its dataset and suspect from the complaint's transaction ID. In `backend/`:
+`npm run check-links` lists what each complaint matches, and `npm run sync-demo` first repairs
+old `[DEMO]` complaints. Demo data comes from `samples/demo_transactions.csv`.
+
 ## Updating an existing copy
 Stop all three programs first. Keep your own `backend/.env`, `python-service/.env`, `backend/storage/`
 and `python-service/models/`. Then run `npm install` and `npm run migrate` in `backend/`, and start all three again.

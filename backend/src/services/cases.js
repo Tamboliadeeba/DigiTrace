@@ -88,6 +88,33 @@ const readRemark = (value) => {
   return remark || null;
 };
 
+// Finds the complaint's transaction across every dataset. The same ID may be in
+// several uploads, so prefer the same amount, then an analysed file, then the newest.
+const MATCH = `
+  SELECT d.dataset_id AS "datasetId", d.status AS "datasetStatus", t.transaction_ref AS "transactionId",
+         f.account_ref AS "fromAccount", a.account_ref AS "suspectAccount", t.amount::float8 AS amount,
+         (t.amount = c.amount) AS "amountMatches", r.risk_score AS "riskScore", r.risk_level AS "riskLevel"
+  FROM complaints c
+  JOIN transactions t ON lower(t.transaction_ref) = lower(btrim(c.transaction_id))
+  JOIN datasets d ON d.id = t.dataset_id
+  JOIN accounts f ON f.id = t.from_account_id
+  JOIN accounts a ON a.id = t.to_account_id
+  LEFT JOIN latest_account_risk r ON r.account_id = a.id
+  WHERE c.complaint_id = $1
+  ORDER BY (t.amount = c.amount) DESC, (d.status = 'COMPLETED') DESC,
+           (t.transaction_ref = btrim(c.transaction_id)) DESC, d.id DESC, t.id
+  LIMIT 1`;
+
+const findMatch = async (db, complaintId) => (await db.query(MATCH, [complaintId])).rows[0] ?? null;
+
+export async function matchComplaint(db, complaintId) {
+  const id = String(complaintId ?? '').trim();
+  if (!/^CMP\d{3,19}$/.test(id)) throw new AppError(400, 'VALIDATION_ERROR', 'A valid complaintId is required.');
+  const found = (await db.query('SELECT transaction_id FROM complaints WHERE complaint_id = $1', [id])).rows[0];
+  if (!found) throw new AppError(404, 'NOT_FOUND', 'Complaint not found.');
+  return { complaintTransactionId: found.transaction_id, match: await findMatch(db, id) };
+}
+
 // The suspect is the account that received the complaint's transaction, not the
 // highest score in the whole file. The investigator may name an account instead.
 async function findSuspect(client, datasetKey, transactionRef, chosen) {
@@ -111,9 +138,19 @@ async function findSuspect(client, datasetKey, transactionRef, chosen) {
 
 export async function createCase(db, investigatorId, body = {}) {
   const complaintId = String(body.complaintId ?? '').trim();
-  const datasetId = String(body.datasetId ?? '').trim();
+  let datasetId = String(body.datasetId ?? '').trim();
   const chosen = String(body.accountReference ?? '').trim().replaceAll('\u0000', '');
-  if (!complaintId || !datasetId) throw new AppError(400, 'VALIDATION_ERROR', 'complaintId and datasetId are required.');
+  if (!complaintId) throw new AppError(400, 'VALIDATION_ERROR', 'complaintId is required.');
+  if (!datasetId) {
+    // No dataset named: use the one that holds the complaint's transaction.
+    if (chosen) throw new AppError(400, 'VALIDATION_ERROR', 'datasetId is required when an account is selected manually.');
+    const { match } = await matchComplaint(db, complaintId);
+    if (!match) {
+      throw new AppError(422, 'TRANSACTION_NOT_FOUND',
+        "The complaint's transaction ID is not in any uploaded dataset. Enter a dataset ID and select the suspect account.");
+    }
+    datasetId = match.datasetId;
+  }
   const dataset = await findDatasetRow(db, datasetId);
   return inTransaction(db, investigatorId, async (client, investigatorKey) => {
     const complaint = (await client.query(
