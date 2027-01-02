@@ -76,7 +76,7 @@ export default function Layout({ role }) {
         <aside className="sidebar">
           <Link to={`/${role}/dashboard`} className="brand">
             <img src={logo} alt="" /><span>Digi<b>Trace</b></span>
-            {role === 'investigator' && <small>INVESTIGATION PORTAL</small>}
+            <small>{role === 'investigator' ? 'INVESTIGATION' : 'USER'} PORTAL</small>
           </Link>
           <nav>{NAV[role].map(item)}</nav>
           {role === 'user' && <>
