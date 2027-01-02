@@ -14,7 +14,7 @@ const sum = (list) => list.reduce((s, e) => s + e.amount, 0);
 const group = (list, key) => list.reduce((m, x) => { (m[key(x)] ||= []).push(x); return m; }, {});
 
 // Shared by the four analysis pages: choose or upload a dataset, then load its accounts and graph.
-function useDataset() {
+function useDataset(network = false) {
   const [params] = useSearchParams();
   const [id, setId] = useState(() => params.get('dataset') || latestDataset());
   const [input, setInput] = useState(id === 'latest' ? '' : id);
@@ -24,8 +24,10 @@ function useDataset() {
     const info = await api.dataset(id);
     const real = info.datasetId || id;
     if (id === 'latest') setInput(real);
-    if (info.status !== 'COMPLETED') return { info, accounts: [], nodes: [], edges: [] };
-    const [{ accounts }, graph] = await Promise.all([api.allAccounts(real), api.graph(real)]);
+    // The network is built from the stored records, so it does not wait for risk scoring.
+    if (info.status !== 'COMPLETED' && !network) return { info, accounts: [], nodes: [], edges: [] };
+    const [{ accounts }, graph] = await Promise.all([
+      info.status === 'COMPLETED' ? api.allAccounts(real) : { accounts: [] }, api.graph(real, network)]);
     return { info, accounts: [...accounts].sort((a, b) => b.riskScore - a.riskScore), ...graph };
   }, [id]);
 
@@ -38,7 +40,8 @@ function useDataset() {
         status = (await api.dataset(target)).status;
         if (status === 'PROCESSING') await new Promise((r) => setTimeout(r, 2000));
       }
-      if (status !== 'COMPLETED') throw new Error(status === 'FAILED' ? 'Analysis failed.' : 'Analysis is taking too long. Load the dataset again later.');
+      if (status === 'FAILED') throw new Error((await api.dataset(target)).errorMessage || 'Analysis failed.');
+      if (status !== 'COMPLETED') throw new Error( 'Analysis is taking too long. Load the dataset again later.');
       rememberDataset(target); setId(target); setInput(target); state.reload();
     } catch (e) { setProblem(e.message); }
     setBusy('');
@@ -178,8 +181,10 @@ export function Mules() {
   );
 }
 
+const MAX_LINKS = 600; // more than this makes the browser layout unusably slow
+
 export function Network() {
-  const d = useDataset();
+  const d = useDataset(true);
   const [params] = useSearchParams();
   return (
     <div className="net">
@@ -196,6 +201,13 @@ export function Network() {
       <NetworkExplorer datasetId={d.id} nodes={d.nodes} edges={d.edges} initial={params.get('account') || ''}
         emptyText={d.busy || (d.loading ? 'Loading network…' : 'No accounts to show. Load or upload a dataset below.')} />
       {d.bar}
+      {d.info?.status === 'FAILED' && <Msg error={`Risk scoring failed, so accounts are shown unscored. ${d.info.errorMessage || ''}`} />}
+      <Msg error={d.network?.warning} />
+      {drawn.cut > 0 && <p className="msg" role="status">Large dataset: showing the {MAX_LINKS} highest-value links. {drawn.cut} smaller links are not drawn.</p>}
+      {d.network?.summary && <Card title="NetworkX Analysis" icon={Share2}>
+        <Details items={[['Accounts', d.nodes.length], ['Transactions', d.edges.length], ['Observations', d.network.indicators.length]]} />
+        <ul className="reasons">{d.network.indicators.slice(0, 20).map((i, n) => <li key={n}>{i.explanation}</li>)}</ul>
+      </Card>}
     </div>
   );
 }

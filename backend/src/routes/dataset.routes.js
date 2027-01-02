@@ -4,6 +4,7 @@ import { requireAuth, requireRole } from '../middleware/authMiddleware.js';
 import { readDatasetUpload } from '../middleware/datasetUpload.js';
 import { localStorage } from '../storage/localStorage.js';
 import { accountDetails, findDatasetRow, graph, listAccounts } from '../repositories/analysisViews.js';
+import { analyseNetwork } from '../services/network.js';
 import { accountResults } from '../repositories/accountResults.js';
 import { datasetDetails } from '../services/datasets.js';
 
@@ -30,7 +31,12 @@ export function datasetRoutes(config, db) {
     res.json({ accounts: await accountResults(db, dataset.id) });
   });
   router.get('/:datasetId/graph', ...investigator, async (req, res) => {
-    res.json(await graph(db, (await findDatasetRow(db, req.params.datasetId)).id));
+    const dataset = await findDatasetRow(db, req.params.datasetId);
+    const data = await graph(db, dataset.id);
+    // The network page asks for NetworkX results; other pages only need the records.
+    if (req.query.analyse !== '1') return res.json(data);
+    const accounts = await listAccounts(db, dataset.id);
+    res.json({ ...data, network: await analyseNetwork(config, dataset.datasetId, data.edges, accounts) });
   });
   return router;
 }
