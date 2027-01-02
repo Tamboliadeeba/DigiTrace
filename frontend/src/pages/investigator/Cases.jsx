@@ -33,6 +33,14 @@ export function CreateCaseForm({ complaintId, onCreated }) {
   const lookup = found.data?.complaintId === picked ? found.data : null;
   const match = lookup?.match;
   const searching = Boolean(picked) && !lookup && !found.error;
+  const [transactionId, setTransactionId] = useState('');
+  const dataset = datasetId.trim().toUpperCase();
+  // Suggestions come only from the dataset entered above.
+  const txList = useLoad(() => (/^DS\d{3,19}$/.test(dataset)
+    ? api.caseTransactions(dataset, transactionId.trim()).then((r) => ({ ...r, term: transactionId }))
+    : Promise.resolve(null)), [dataset, transactionId]);
+  const suggestions = txList.data?.datasetId === dataset ? txList.data.transactions : [];
+  useEffect(() => { setTransactionId(match?.transactionId || ''); }, [match?.transactionId, picked]);
 
   // Fill in the dataset that holds the complaint's transaction.
   useEffect(() => { if (match) { setDatasetId(match.datasetId); setManual(null); setError(''); } }, [match?.datasetId, lookup?.complaintId]);
@@ -49,7 +57,7 @@ export function CreateCaseForm({ complaintId, onCreated }) {
       else navigate(`/investigator/cases/${made.caseId}`);
     } catch (err) {
       setError(err.message);
-      if (err.status === 422 && body.datasetId) {
+      if (err.status === 422 && body.datasetId && !body.transactionId.trim()) {
         try { setManual((await api.results(body.datasetId)).accounts); }
         catch (failed) { setError(`Analysed accounts could not be loaded. ${failed.message}`); }
       }
@@ -61,9 +69,12 @@ export function CreateCaseForm({ complaintId, onCreated }) {
     <form className="stack" onSubmit={create} onChange={(e) => { if (e.target.name !== 'accountReference') setManual(null); }}>
       {complaintId ? <input type="hidden" name="complaintId" value={complaintId} />
         : <Field label="Complaint"><select name="complaintId" required value={picked} onChange={(e) => { setPicked(e.target.value); setError(''); }}><option value="">{queue.loading ? 'Loading complaints…' : complaints.length ? 'Choose a complaint' : 'No complaints available'}</option>{complaints.map((c) => <option key={c.complaintId} value={c.complaintId}>{c.complaintId} – {c.userName}</option>)}</select></Field>}
-      <Field label="Dataset ID"><input name="datasetId" value={datasetId} onChange={(e) => setDatasetId(e.target.value)} placeholder="Filled automatically, or e.g. DS001" /></Field>
+      <Field label="Dataset ID"><input name="datasetId" value={datasetId} onChange={(e) => { setDatasetId(e.target.value); setTransactionId(''); setManual(null); }} placeholder="Filled automatically, or e.g. DS001" /></Field>
+      <Field label="Transaction ID"><input name="transactionId" list="case-transactions" autoComplete="off" value={transactionId} onChange={(e) => setTransactionId(e.target.value)} placeholder="Leave empty to use the complaint’s transaction" /></Field>
+      <datalist id="case-transactions">{suggestions.map((t) => <option key={t.transactionId} value={t.transactionId}>{`${t.fromAccount} → ${t.toAccount}, ${money(t.amount)}`}</option>)}</datalist>
+      {txList.error && <Msg error={txList.error} />}
       {searching && <p className="hint" role="status">Looking for the complaint’s transaction…</p>}
-      {match && datasetId.trim().toUpperCase() === match.datasetId && <>
+      {match && dataset === match.datasetId && transactionId.trim().toLowerCase() === match.transactionId.toLowerCase() && <>
         <Details items={[['Transaction', match.transactionId], ['Amount', money(match.amount)], ['From', match.fromAccount],
           ['Suspect account', match.suspectAccount], ['Risk score', <Score value={match.riskScore} level={match.riskLevel} />], ['Risk level', <Level level={match.riskLevel} />]]} />
         {!match.amountMatches && <p className="msg" role="status">The transaction amount differs from the complaint amount. Check before creating the case.</p>}
@@ -239,7 +250,7 @@ export function CaseDetails() {
       <Card title={c.caseId} icon={Folder} action={<Badge value={c.status} />}>
         <Details items={[['Fraud Category', c.fraudCategory], ['Case Status', label(c.status)], ['Suspect Account', c.accountReference], ['Selected by', { MANUAL: 'Investigator (manual)', COMPLAINT_TRANSACTION: 'Complaint transaction' }[c.suspectSource]],
           ['Risk Score', <Score value={c.riskScore} level={c.riskLevel} />], ['Risk Level', <Level level={c.riskLevel} />],
-          ['Money received', money(account?.totalIn)], ['Money sent', money(account?.totalOut)], ['Dataset', c.datasetId], ['Investigator', c.assignedInvestigator], ['Created', dateTime(c.createdAt)]]} />
+          ['Money received', money(account?.totalIn)], ['Money sent', money(account?.totalOut)], ['Dataset', c.datasetId], ['Transaction ID', c.transactionId], ['Investigator', c.assignedInvestigator], ['Created', dateTime(c.createdAt)]]} />
       </Card>
       <div className="grid case-info">
         <Card title="Why Was This Account Flagged?">

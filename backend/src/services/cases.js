@@ -10,15 +10,16 @@ const notFound = () => new AppError(404, 'NOT_FOUND', 'Case not found.');
 
 const SELECT = `
   SELECT k.id, k.case_id AS "caseId", k.status, k.suspect_source AS "suspectSource", c.complaint_id AS "complaintId", d.dataset_id AS "datasetId",
-         a.account_ref AS "accountReference", k.fraud_category AS "fraudCategory", r.risk_score AS "riskScore",
+         a.account_ref AS "accountReference", t.transaction_ref AS "transactionId", k.fraud_category AS "fraudCategory", r.risk_score AS "riskScore",
          r.risk_level AS "riskLevel", i.investigator_id AS "assignedInvestigator",
-         (SELECT count(*)::int FROM transactions t WHERE t.dataset_id = k.dataset_id) AS "transactionCount",
+         (SELECT count(*)::int FROM transactions n WHERE n.dataset_id = k.dataset_id) AS "transactionCount",
          k.created_at AS "createdAt", k.updated_at AS "updatedAt"
   FROM cases k
   JOIN complaints c ON c.id = k.complaint_id
   JOIN investigators i ON i.id = k.assigned_investigator_id
   LEFT JOIN datasets d ON d.id = k.dataset_id
   LEFT JOIN accounts a ON a.id = k.account_id
+  LEFT JOIN transactions t ON t.id = k.transaction_id
   LEFT JOIN latest_account_risk r ON r.account_id = k.account_id`;
 
 const history = async (db, key) => (await db.query(
@@ -116,35 +117,79 @@ export async function matchComplaint(db, complaintId) {
   return { complaintTransactionId: found.transaction_id, match: await findMatch(db, id) };
 }
 
+const findTransaction = async (db, datasetKey, ref) => (await db.query(
+  `SELECT id, transaction_ref AS ref, from_account_id AS "fromId", to_account_id AS "toId"
+   FROM transactions WHERE dataset_id = $1 AND lower(transaction_ref) = lower($2)
+   ORDER BY (transaction_ref = $2) DESC, id LIMIT 1`, [datasetKey, ref])).rows[0];
+
+// Transactions of one dataset whose ID contains the search text, for the form's suggestions.
+export async function datasetTransactions(db, datasetId, search) {
+  const dataset = await findDatasetRow(db, String(datasetId ?? '').trim().toUpperCase());
+  const term = String(search ?? '').trim().replaceAll('\u0000', '').slice(0, 100);
+  const { rows } = await db.query(
+    `SELECT t.transaction_ref AS "transactionId", f.account_ref AS "fromAccount", a.account_ref AS "toAccount",
+            t.amount::float8 AS amount
+     FROM transactions t
+     JOIN accounts f ON f.id = t.from_account_id
+     JOIN accounts a ON a.id = t.to_account_id
+     WHERE t.dataset_id = $1 AND strpos(lower(t.transaction_ref), lower($2)) > 0
+     ORDER BY (lower(t.transaction_ref) = lower($2)) DESC, t.id LIMIT 50`, [dataset.id, term]);
+  return { datasetId: dataset.datasetId, transactions: rows };
+}
+
 // The suspect is the account that received the complaint's transaction, not the
 // highest score in the whole file. The investigator may name an account instead.
-async function findSuspect(client, datasetKey, transactionRef, chosen) {
+async function findSuspect(client, dataset, complaintRef, typed, chosen) {
+  const datasetKey = dataset.id;
+  const complaintTx = (complaintRef ?? '').trim();
+  // A transaction named on the form must exist in this dataset; choosing an account does not skip this.
+  if (typed) {
+    const tx = await findTransaction(client, datasetKey, typed);
+    if (!tx) {
+      throw new AppError(422, 'TRANSACTION_NOT_FOUND',
+        `Transaction ${typed.slice(0, 100)} is not in dataset ${dataset.datasetId}.`);
+    }
+    let id = tx.toId;
+    if (chosen) {
+      const account = (await client.query(
+        'SELECT id FROM accounts WHERE dataset_id = $1 AND account_ref = $2', [datasetKey, chosen])).rows[0];
+      if (!account || ![tx.fromId, tx.toId].includes(account.id)) {
+        throw new AppError(400, 'VALIDATION_ERROR', `Account ${chosen.slice(0, 100)} is not part of transaction ${tx.ref}.`);
+      }
+      id = account.id;
+    }
+    const fromComplaint = !chosen && tx.ref.toLowerCase() === complaintTx.toLowerCase();
+    return {
+      id, transactionKey: tx.id, source: fromComplaint ? 'COMPLAINT_TRANSACTION' : 'MANUAL',
+      note: fromComplaint ? null : `Transaction ${tx.ref} was selected manually.`,
+    };
+  }
   if (chosen) {
     const account = (await client.query(
       'SELECT id FROM accounts WHERE dataset_id = $1 AND account_ref = $2', [datasetKey, chosen])).rows[0];
     if (!account) throw new AppError(400, 'VALIDATION_ERROR', `Account ${chosen.slice(0, 100)} is not in this dataset.`);
     return { id: account.id, source: 'MANUAL', note: `Suspect ${chosen} was selected manually.` };
   }
-  const ref = (transactionRef ?? '').trim();
-  const paid = ref && (await client.query(
-    `SELECT to_account_id AS id FROM transactions WHERE dataset_id = $1 AND lower(transaction_ref) = lower($2)
-     ORDER BY (transaction_ref = $2) DESC, id LIMIT 1`, [datasetKey, ref])).rows[0];
+  const paid = complaintTx && await findTransaction(client, datasetKey, complaintTx);
   if (!paid) {
     // 422 tells the form to offer the list of accounts.
     throw new AppError(422, 'TRANSACTION_NOT_FOUND',
-      "The complaint's transaction ID is not in this dataset. Select the suspect account.");
+      complaintTx
+        ? `The complaint's transaction ID ${complaintTx} is not in this dataset (${dataset.datasetId}). Enter a transaction ID from this dataset, or select the suspect account.`
+        : 'This complaint has no transaction ID. Enter a transaction ID from this dataset, or select the suspect account.');
   }
-  return { id: paid.id, source: 'COMPLAINT_TRANSACTION', note: null };
+  return { id: paid.toId, transactionKey: paid.id, source: 'COMPLAINT_TRANSACTION', note: null };
 }
 
 export async function createCase(db, investigatorId, body = {}) {
   const complaintId = String(body.complaintId ?? '').trim();
-  let datasetId = String(body.datasetId ?? '').trim();
+  let datasetId = String(body.datasetId ?? '').trim().toUpperCase();
+  const typed = String(body.transactionId ?? '').trim().replaceAll('\u0000', '');
   const chosen = String(body.accountReference ?? '').trim().replaceAll('\u0000', '');
   if (!complaintId) throw new AppError(400, 'VALIDATION_ERROR', 'complaintId is required.');
   if (!datasetId) {
     // No dataset named: use the one that holds the complaint's transaction.
-    if (chosen) throw new AppError(400, 'VALIDATION_ERROR', 'datasetId is required when an account is selected manually.');
+    if (chosen || typed) throw new AppError(400, 'VALIDATION_ERROR', 'datasetId is required when a transaction or account is selected manually.');
     const { match } = await matchComplaint(db, complaintId);
     if (!match) {
       throw new AppError(422, 'TRANSACTION_NOT_FOUND',
@@ -157,13 +202,13 @@ export async function createCase(db, investigatorId, body = {}) {
     const complaint = (await client.query(
       'SELECT id, category, title, transaction_id FROM complaints WHERE complaint_id = $1 FOR UPDATE', [complaintId])).rows[0];
     if (!complaint) throw new AppError(404, 'NOT_FOUND', 'Complaint not found.');
-    const suspect = await findSuspect(client, dataset.id, complaint.transaction_id, chosen);
+    const suspect = await findSuspect(client, dataset, complaint.transaction_id, typed, chosen);
     let made;
     try {
       made = (await client.query(
-        `INSERT INTO cases (complaint_id, dataset_id, assigned_investigator_id, account_id, fraud_category, suspect_source)
-         VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, case_id AS "caseId", status`,
-        [complaint.id, dataset.id, investigatorKey, suspect.id, (complaint.category || complaint.title).slice(0, 100), suspect.source])).rows[0];
+        `INSERT INTO cases (complaint_id, dataset_id, assigned_investigator_id, account_id, fraud_category, suspect_source, transaction_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id, case_id AS "caseId", status`,
+        [complaint.id, dataset.id, investigatorKey, suspect.id, (complaint.category || complaint.title).slice(0, 100), suspect.source, suspect.transactionKey ?? null])).rows[0];
     } catch (err) {
       if (err.code === '23505') throw new AppError(409, 'CASE_EXISTS', 'This complaint already has an open case.');
       throw err;
