@@ -1,0 +1,42 @@
+/* Dropdowns, date fields and toggles. Native controls stay, so keyboard use and form values are unchanged. */
+html:root select, html:root input[type=date], html:root input[list] { background-color: #081d3d; border: 1px solid #27c5f577; border-radius: 10px; min-height: 40px; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+html:root select:hover:not(:disabled), html:root input[type=date]:hover, html:root input[list]:hover { border-color: #27c5f5; box-shadow: 0 0 12px #27c5f544; }
+html:root select option { background: #0b2345; color: #fff; }
+input[type=date]::-webkit-calendar-picker-indicator { cursor: pointer; filter: drop-shadow(0 0 4px #27c5f5); }
+
+/* Fully styled list in browsers that support it (recent Chrome and Edge). Others keep their own list. */
+@supports (appearance: base-select) {
+  html:root select, html:root select::picker(select) { appearance: base-select; }
+  html:root select { display: inline-flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; }
+  html:root select::picker-icon { color: #27c5f5; transition: rotate .18s; }
+  html:root select:open::picker-icon { rotate: 180deg; }
+  html:root select::picker(select) {
+    background: #0b2345; color: #fff; border: 1px solid #27c5f5; border-radius: 12px; padding: 6px; margin-block: 6px;
+    min-width: anchor-size(width); max-height: min(320px, 55vh); overflow-y: auto; scrollbar-color: #1769aa transparent;
+    box-shadow: 0 0 22px #27c5f555, 0 14px 30px #0008;
+    opacity: 0; translate: 0 -6px;
+    transition: opacity .16s, translate .16s, overlay .16s allow-discrete, display .16s allow-discrete;
+  }
+  html:root select:open::picker(select) { opacity: 1; translate: 0 0; }
+  @starting-style { html:root select:open::picker(select) { opacity: 0; translate: 0 -6px; } }
+  html:root select option { display: flex; align-items: center; gap: 9px; padding: 9px 12px; border-radius: 8px; background: transparent; cursor: pointer; }
+  html:root select option:hover, html:root select option:focus-visible { background: #27c5f522; outline: 0; box-shadow: inset 3px 0 #27c5f5; }
+  html:root select option:checked { background: linear-gradient(90deg, #1769aaaa, #1769aa33); font-weight: 700; }
+  html:root select option::checkmark { order: 1; margin-left: auto; color: #27c5f5; }
+
+  /* A dot in front of status and risk options. */
+  html:root select option:is([value=SUBMITTED], [value=NEW], [value=UNDER_REVIEW], [value=UNDER_INVESTIGATION], [value=OPEN], [value=IN_PROGRESS], [value=RESOLVED], [value=CLOSED], [value=REJECTED], [value=CRITICAL], [value=HIGH], [value=MEDIUM], [value=LOW])::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--dot); box-shadow: 0 0 7px var(--dot); }
+  option:is([value=SUBMITTED], [value=NEW]) { --dot: #facc15; }
+  option:is([value=UNDER_REVIEW], [value=UNDER_INVESTIGATION]) { --dot: #60a5fa; }
+  option[value=OPEN] { --dot: #27c5f5; }
+  option:is([value=IN_PROGRESS], [value=RESOLVED], [value=CLOSED], [value=LOW]) { --dot: #4ade80; }
+  option:is([value=REJECTED], [value=HIGH]) { --dot: #ff6b7d; }
+  option[value=CRITICAL] { --dot: #d9304f; }
+  option[value=MEDIUM] { --dot: #fb923c; }
+}
+
+input[role=switch]:checked { box-shadow: 0 0 12px #27c5f5aa; }
+input[role=switch]:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.toggle { gap: 12px; border-bottom: 1px solid #27c5f522; }
+
+@media (prefers-reduced-motion: reduce) { html:root select::picker(select), html:root select::picker-icon { transition: none; } }

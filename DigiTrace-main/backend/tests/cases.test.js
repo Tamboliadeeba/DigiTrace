@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { loadConfig } from '../src/config/env.js'; // also reads backend/.env
 import { createPool } from '../src/database/pool.js';
 import { migrate } from '../src/database/migrate.js';
-import { caseDetails, createCase } from '../src/services/cases.js';
+import { caseDetails, createCase, matchComplaint } from '../src/services/cases.js';
 
 const url = process.env.TEST_DATABASE_URL;
 
@@ -48,5 +48,20 @@ describe('case linking', { skip: !url && 'TEST_DATABASE_URL is not set' }, () =>
     await assert.rejects(make('CMP002', { accountReference: 'NOBODY' }), /NOBODY/);
     const { caseId } = await make('CMP002', { accountReference: 'OTHER' });
     assert.equal((await caseDetails(db, caseId)).accountReference, 'OTHER');
+  });
+
+  test('finds the dataset, transaction and suspect from the complaint alone', async () => {
+    await db.query(`UPDATE cases SET status = 'CLOSED', closed_at = now()`);
+    const { match } = await matchComplaint(db, 'CMP001');
+    assert.deepEqual([match.datasetId, match.transactionId, match.suspectAccount, match.amountMatches], ['DS001', 'TXN001', 'MULE', true]);
+    const { caseId } = await createCase(db, 'INV001', { complaintId: 'CMP001' });
+    const made = await caseDetails(db, caseId);
+    assert.deepEqual([made.datasetId, made.accountReference], ['DS001', 'MULE']);
+  });
+
+  test('reports a transaction that is in no dataset', async () => {
+    assert.equal((await matchComplaint(db, 'CMP002')).match, null);
+    await assert.rejects(createCase(db, 'INV001', { complaintId: 'CMP002' }), /not in any uploaded dataset/);
+    await assert.rejects(matchComplaint(db, 'CMP999'), /not found/);
   });
 });

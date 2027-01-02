@@ -1,6 +1,15 @@
 export const money = (n) => (n == null ? '—' : `₹${Number(n).toLocaleString('en-IN')}`);
-export const date = (d) => (d ? new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—');
-export const dateTime = (d) => (d ? new Date(d).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
+let prefs = {};
+export const setDatePrefs = (p) => { prefs = p || {}; };
+const day = (d) => {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: prefs.timezone === 'UTC' ? 'UTC' : 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' }).formatToParts(new Date(d)).map((p) => [p.type, p.value]));
+  const mm = String(['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'].indexOf(parts.month.slice(0, 3)) + 1).padStart(2, '0');
+  if (prefs.dateFormat === 'DD/MM/YYYY') return `${parts.day}/${mm}/${parts.year}`;
+  if (prefs.dateFormat === 'YYYY-MM-DD') return `${parts.year}-${mm}-${parts.day}`;
+  return `${parts.day} ${parts.month} ${parts.year}`;
+};
+export const date = (d) => (d ? day(d) : '—');
+export const dateTime = (d) => (d ? `${day(d)}, ${new Date(d).toLocaleTimeString('en-IN', { timeZone: prefs.timezone === 'UTC' ? 'UTC' : 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })}` : '—');
 export const ago = (d) => {
   if (!d) return '';
   const min = Math.max(0, Math.round((Date.now() - new Date(d)) / 6e4));

@@ -4,6 +4,7 @@ import { Activity, ShieldAlert, Bell, ChevronDown, CloudUpload, FilePlus2, FileT
 import { api } from '../api/index.js';
 import { USE_MOCK } from '../api/client.js';
 import { getSession, clearSession } from '../session.js';
+import { setDatePrefs } from '../format.js';
 import logo from '../assets/logo.png';
 
 const NAV = {
@@ -26,6 +27,11 @@ export default function Layout({ role }) {
   const [menu, setMenu] = useState(false);
   const [query, setQuery] = useState('');
   const [items, setItems] = useState([]);
+  const [ready, setReady] = useState(role === 'user');
+  useEffect(() => {
+    if (role === 'user') { setDatePrefs(); setReady(true); return; }
+    api.settings().then(setDatePrefs, () => setDatePrefs()).finally(() => setReady(true));
+  }, [role]);
   const [online, setOnline] = useState(navigator.onLine);
 
   const load = useCallback(() => api.notifications().then((d) => setItems(d.notifications), () => {}), []);
@@ -99,7 +105,7 @@ export default function Layout({ role }) {
           </header>
           <main className="content">
             {section !== 'dashboard' && <p className="crumbs"><Link to={`/${role}/dashboard`}><Home size={14} />Dashboard</Link> › <span>{current}</span></p>}
-            <Outlet />
+            {ready && <Outlet />}
           </main>
           <footer className="foot"><strong>Digi<b>Trace</b></strong><span>{role === 'user' ? 'Together for a safer, more transparent financial ecosystem.' : 'Uncover. Investigate. Prevent.'}</span></footer>
         </div>

@@ -1,10 +1,4 @@
-node_modules/
-dist/
-.env
-.env.local
-backend/storage/
-python-service/models/
-__pycache__/
 .venv/
-*.log
-.DS_Store
+__pycache__/
+.env
+models/

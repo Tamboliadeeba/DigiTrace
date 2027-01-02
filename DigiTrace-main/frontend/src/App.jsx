@@ -1,6 +1,7 @@
 // The ONE router. Every page of the website is listed here.
 import { lazy, Suspense, useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import AnimatedBackground from './components/AnimatedBackground.jsx';
 import Layout from './components/Layout.jsx';
 import { getSession } from './session.js';
 import Home from './pages/Home.jsx';
@@ -61,6 +62,8 @@ export default function App() {
   const { pathname } = useLocation();
   useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
   return (
+    <>
+    <AnimatedBackground />
     <Suspense fallback={<p className="loading">Loading…</p>}>
       <Routes>
         <Route path="/" element={<Home />} />
@@ -76,5 +79,6 @@ export default function App() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Suspense>
+    </>
   );
 }

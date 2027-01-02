@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Fingerprint, X } from 'lucide-react';
 import { label } from '../format.js';
+import { cardTone, statTone, TONE } from '../colors.js';
 
 export function Banner({ icon: Icon, title, accent, text, children }) {
   return (
@@ -18,7 +19,7 @@ export function Stats({ items }) {
     <div className="stats" style={{ '--n': items.length }}>
       {/* tone: true for gold, or a colour name such as 'violet' */}
       {items.map(([Icon, value, text, tone]) => (
-        <article key={text} className={`stat ${tone === true ? 'gold' : tone ? `tone ${tone}` : ''}`}>
+        <article key={text} className={`stat ${tone === true ? 'gold' : `tone ${tone || statTone(text)}`}`}>
           <Icon size={34} />
           <div><strong>{value ?? '—'}</strong><span>{text}</span></div>
           <svg viewBox="0 0 80 30" aria-hidden="true"><path d="M2 26l12-7 10 3 12-10 11 4 13-9 8 3 10-8" /></svg>
@@ -30,16 +31,15 @@ export function Stats({ items }) {
 
 export function Card({ title, icon: Icon, action, className = '', children }) {
   return (
-    <section className={`card ${className}`}>
+    <section className={`card ${title && !className.includes('summary-card') ? `toned tone-${cardTone(title)}` : ''} ${className}`}>
       {title && <header><h3>{Icon && <Icon size={18} />}{title}</h3>{action}</header>}
       {children}
     </section>
   );
 }
 
-const TONE = { RESOLVED: 'green', CLOSED: 'green', Read: 'green', Uploaded: 'green', SUBMITTED: 'gold', REJECTED: 'red', HIGH: 'gold', MEDIUM: 'blue', LOW: 'pale', INFO: 'blue', OPEN: 'blue', NOT_SCORED: 'muted' };
 export const Badge = ({ value, text }) => <span className={`badge ${TONE[value] || 'blue'}`}>{text || (value === value?.toUpperCase() ? label(value) : value)}</span>;
-export const Score = ({ value, level }) => (value == null ? '—' : <span className={`badge ${TONE[level || (value >= 70 ? 'HIGH' : value >= 40 ? 'MEDIUM' : 'LOW')]}`}>{value}/100</span>);
+export const Score = ({ value, level }) => (value == null ? '—' : <span className={`badge ${TONE[level || (value >= 70 ? 'HIGH' : value >= 40 ? 'MEDIUM' : 'LOW')] || 'blue'}`}>{value}/100</span>);
 
 export function Table({ head, rows, empty = 'Nothing to show yet.', onRow, selected }) {
   return (

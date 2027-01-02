@@ -36,10 +36,12 @@ export const api = {
   graph: (ds) => request(`/datasets/${id(ds)}/graph`),
 
   createCase: (body) => post('/cases', body),
+  matchComplaint: (cid) => request(`/cases/match?complaintId=${id(cid)}`), // EXTRA
   cases: () => request('/cases'), // EXTRA
   caseById: (c) => request(`/cases/${id(c)}`),
   updateCase: (c, body) => patch(`/cases/${id(c)}`, body),
   reportPreview: (c) => request(`/cases/${id(c)}/report/preview`),
+  saveReport: (c, body) => patch(`/cases/${id(c)}/report`, body),
   casePdf: (c) => request(`/cases/${id(c)}/report`, { blob: true }),
 
   dashboard: () => request('/dashboard'),
@@ -49,6 +51,9 @@ export const api = {
 
   profile: () => request('/me'), // EXTRA
   saveProfile: (body) => patch('/me', body), // EXTRA
+  settings: () => request('/me/settings'),
+  saveSettings: (body) => request('/me/settings', { method: 'PUT', body }),
+  resetSettings: () => request('/me/settings', { method: 'DELETE' }),
   changePassword: (body) => post('/me/password', body), // EXTRA
   support: (body) => post('/support', body), // EXTRA
 };

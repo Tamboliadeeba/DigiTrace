@@ -10,7 +10,7 @@ const ROLES = {
   user: { table: 'users', ref: 'user_id', profile: 'user_profiles', fk: 'user_id', owner: 'user_id',
     fields: { mobile: 20, gender: 30, city: 100, state: 100, country: 100 }, dob: true },
   investigator: { table: 'investigators', ref: 'investigator_id', profile: 'investigator_profiles', fk: 'investigator_id', owner: 'investigator_id',
-    fields: { mobile: 20, department: 100, designation: 100, location: 100 } },
+    fields: { mobile: 20, location: 100 } },
 };
 
 async function accountKey(db, user) {
@@ -31,7 +31,10 @@ export async function dashboard(db, user) {
   return (await db.query(
     `SELECT count(*)::int AS "totalComplaints",
             (count(*) FILTER (WHERE status IN ('SUBMITTED', 'UNDER_REVIEW')))::int AS open,
-            (count(*) FILTER (WHERE status = 'RESOLVED'))::int AS resolved
+            (count(*) FILTER (WHERE status = 'SUBMITTED'))::int AS submitted,
+            (count(*) FILTER (WHERE status = 'UNDER_REVIEW'))::int AS "underReview",
+            (count(*) FILTER (WHERE status = 'RESOLVED'))::int AS resolved,
+            (count(*) FILTER (WHERE status = 'REJECTED'))::int AS rejected
      FROM complaints WHERE user_id = $1`, [id])).rows[0];
 }
 
@@ -44,6 +47,9 @@ export async function notifications(db, user) {
               n.type, n.occurrences, n.last_occurred_at AS "lastOccurredAt"
        FROM notifications n LEFT JOIN complaints c ON c.id = n.complaint_id
        WHERE n.${owner} = $1 AND NOT n.hidden
+         AND NOT EXISTS (SELECT 1 FROM notification_preferences np WHERE np.investigator_id = n.investigator_id AND NOT np.enabled
+           AND np.category = CASE n.type WHEN 'HIGH_RISK' THEN 'highRisk' WHEN 'SUSPICIOUS' THEN 'suspicious'
+             WHEN 'NEW_COMPLAINT' THEN 'assignments' WHEN 'REPORT' THEN 'reports' WHEN 'DATASET_ANALYSIS' THEN 'system' END)
        ORDER BY COALESCE(n.last_occurred_at, n.created_at) DESC, n.id DESC LIMIT 500`, [id])).rows,
   };
 }
@@ -63,7 +69,7 @@ export async function profile(db, user) {
   const email = user.role === 'user' ? 'u.email' : 'p.email';
   const dob = a.dob ? ", to_char(p.dob, 'YYYY-MM-DD') AS dob" : '';
   const row = (await db.query(
-    `SELECT u.${a.ref} AS "${user.role === 'user' ? 'userId' : 'investigatorId'}", u.name, ${email} AS email,
+    `SELECT u.${a.ref} AS "${user.role === 'user' ? 'userId' : 'investigatorId'}", u.name, ${email} AS email,${user.role === 'user' ? '' : ' p.department, p.designation,'}
             to_char(u.created_at, 'YYYY-MM-DD') AS "joinedAt", ${extra}${dob}
      FROM ${a.table} u LEFT JOIN ${a.profile} p ON p.${a.fk} = u.id WHERE u.id = $1`, [a.id])).rows[0];
   return { ...Object.fromEntries(Object.entries(row).map(([k, v]) => [k, v ?? ''])), role: user.role };
@@ -121,4 +127,41 @@ export async function createSupportRequest(db, user, body = {}) {
     `INSERT INTO support_requests (${a.owner}, subject, category, complaint_id, message)
      VALUES ($1, $2, $3, $4, $5) RETURNING ticket_id AS "ticketId"`, [a.id, subject, category, complaintKey, message]);
   return rows[0];
+}
+
+const CHOICES = { timezone: ['India Standard Time', 'UTC'], dateFormat: ['DD MMM YYYY', 'DD/MM/YYYY', 'YYYY-MM-DD'], language: ['English'] };
+const CATEGORIES = ['highRisk', 'suspicious', 'assignments', 'reports', 'system'];
+
+export async function settings(db, user) {
+  const { id } = await accountKey(db, user);
+  const row = (await db.query(`SELECT time_zone AS timezone, date_format AS "dateFormat", language
+    FROM investigator_settings WHERE investigator_id = $1`, [id])).rows[0];
+  const saved = (await db.query('SELECT category, enabled FROM notification_preferences WHERE investigator_id = $1', [id])).rows;
+  return {
+    ...Object.fromEntries(Object.entries(CHOICES).map(([k, v]) => [k, row?.[k] ?? v[0]])),
+    ...Object.fromEntries(CATEGORIES.map((c) => [c, saved.find((s) => s.category === c)?.enabled ?? true])),
+  };
+}
+
+export async function saveSettings(db, user, body = {}) {
+  const { id } = await accountKey(db, user);
+  for (const [k, v] of Object.entries(CHOICES)) if (!v.includes(body[k])) throw invalid(`Choose a valid ${k}.`);
+  if (CATEGORIES.some((c) => typeof body[c] !== 'boolean')) throw invalid('Notification switches must be on or off.');
+  // One statement, so all preferences are saved or none are.
+  await db.query(
+    `WITH s AS (
+       INSERT INTO investigator_settings (investigator_id, time_zone, date_format, language) VALUES ($1, $2, $3, $4)
+       ON CONFLICT (investigator_id) DO UPDATE SET time_zone = $2, date_format = $3, language = $4)
+     INSERT INTO notification_preferences (investigator_id, category, enabled)
+     SELECT $1, * FROM unnest($5::text[], $6::boolean[])
+     ON CONFLICT (investigator_id, category) DO UPDATE SET enabled = EXCLUDED.enabled`,
+    [id, body.timezone, body.dateFormat, body.language, CATEGORIES, CATEGORIES.map((c) => body[c])]);
+  return settings(db, user);
+}
+
+export async function resetSettings(db, user) {
+  const { id } = await accountKey(db, user);
+  await db.query('DELETE FROM investigator_settings WHERE investigator_id = $1', [id]);
+  await db.query('DELETE FROM notification_preferences WHERE investigator_id = $1', [id]);
+  return settings(db, user);
 }

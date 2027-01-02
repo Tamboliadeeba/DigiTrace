@@ -1,3 +1,6 @@
--- A copy of each evidence file is kept in the database, so it survives a server
--- restart or redeploy that wipes the disk.
-ALTER TABLE evidence ADD COLUMN content BYTEA;
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM evidence WHERE content IS NOT NULL) THEN
+    RAISE EXCEPTION 'Not rolled back: evidence files are stored in the database.';
+  END IF;
+END $$;
+ALTER TABLE evidence DROP COLUMN content;

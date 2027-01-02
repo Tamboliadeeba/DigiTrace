@@ -4,6 +4,7 @@ import { findInvestigatorKey } from '../repositories/investigator.js';
 import { AppError } from '../utils/AppError.js';
 import { buildReport } from './report.js';
 import { renderReport } from './reportPdf.js';
+import { readReportEdit, REPORT_FIELDS } from '../validators/report.js';
 
 const notFound = () => new AppError(404, 'NOT_FOUND', 'Case not found.');
 
@@ -88,6 +89,33 @@ const readRemark = (value) => {
   return remark || null;
 };
 
+// Finds the complaint's transaction across every dataset. The same ID may be in
+// several uploads, so prefer the same amount, then an analysed file, then the newest.
+const MATCH = `
+  SELECT d.dataset_id AS "datasetId", d.status AS "datasetStatus", t.transaction_ref AS "transactionId",
+         f.account_ref AS "fromAccount", a.account_ref AS "suspectAccount", t.amount::float8 AS amount,
+         (t.amount = c.amount) AS "amountMatches", r.risk_score AS "riskScore", r.risk_level AS "riskLevel"
+  FROM complaints c
+  JOIN transactions t ON lower(t.transaction_ref) = lower(btrim(c.transaction_id))
+  JOIN datasets d ON d.id = t.dataset_id
+  JOIN accounts f ON f.id = t.from_account_id
+  JOIN accounts a ON a.id = t.to_account_id
+  LEFT JOIN latest_account_risk r ON r.account_id = a.id
+  WHERE c.complaint_id = $1
+  ORDER BY (t.amount = c.amount) DESC, (d.status = 'COMPLETED') DESC,
+           (t.transaction_ref = btrim(c.transaction_id)) DESC, d.id DESC, t.id
+  LIMIT 1`;
+
+const findMatch = async (db, complaintId) => (await db.query(MATCH, [complaintId])).rows[0] ?? null;
+
+export async function matchComplaint(db, complaintId) {
+  const id = String(complaintId ?? '').trim();
+  if (!/^CMP\d{3,19}$/.test(id)) throw new AppError(400, 'VALIDATION_ERROR', 'A valid complaintId is required.');
+  const found = (await db.query('SELECT transaction_id FROM complaints WHERE complaint_id = $1', [id])).rows[0];
+  if (!found) throw new AppError(404, 'NOT_FOUND', 'Complaint not found.');
+  return { complaintTransactionId: found.transaction_id, match: await findMatch(db, id) };
+}
+
 // The suspect is the account that received the complaint's transaction, not the
 // highest score in the whole file. The investigator may name an account instead.
 async function findSuspect(client, datasetKey, transactionRef, chosen) {
@@ -111,9 +139,19 @@ async function findSuspect(client, datasetKey, transactionRef, chosen) {
 
 export async function createCase(db, investigatorId, body = {}) {
   const complaintId = String(body.complaintId ?? '').trim();
-  const datasetId = String(body.datasetId ?? '').trim();
+  let datasetId = String(body.datasetId ?? '').trim();
   const chosen = String(body.accountReference ?? '').trim().replaceAll('\u0000', '');
-  if (!complaintId || !datasetId) throw new AppError(400, 'VALIDATION_ERROR', 'complaintId and datasetId are required.');
+  if (!complaintId) throw new AppError(400, 'VALIDATION_ERROR', 'complaintId is required.');
+  if (!datasetId) {
+    // No dataset named: use the one that holds the complaint's transaction.
+    if (chosen) throw new AppError(400, 'VALIDATION_ERROR', 'datasetId is required when an account is selected manually.');
+    const { match } = await matchComplaint(db, complaintId);
+    if (!match) {
+      throw new AppError(422, 'TRANSACTION_NOT_FOUND',
+        "The complaint's transaction ID is not in any uploaded dataset. Enter a dataset ID and select the suspect account.");
+    }
+    datasetId = match.datasetId;
+  }
   const dataset = await findDatasetRow(db, datasetId);
   return inTransaction(db, investigatorId, async (client, investigatorKey) => {
     const complaint = (await client.query(
@@ -160,6 +198,39 @@ export async function updateCase(db, investigatorId, caseId, body = {}) {
 }
 
 export const caseReportPreview = async (db, caseId) => buildReport(db, await findCase(db, caseId));
+
+// Saves the investigator's own text. `version` stops one save from silently replacing another.
+export async function saveReport(db, investigatorId, caseId, body) {
+  const { version, changes } = readReportEdit(body);
+  const item = await findCase(db, caseId);
+  await inTransaction(db, investigatorId, async (client, investigatorKey) => {
+    await client.query('SELECT 1 FROM cases WHERE id = $1 FOR UPDATE', [item.id]);
+    const current = await buildReport(client, item);
+    const changed = REPORT_FIELDS.filter(([name]) => name in changes && changes[name] !== current.form[name]);
+    if (!changed.length) return;
+    if (version !== current.revision.version) {
+      throw new AppError(409, 'REPORT_CHANGED', 'This report was changed by someone else. Close this and open it again.');
+    }
+    const values = REPORT_FIELDS.map(([name]) => {
+      const value = name in changes ? changes[name]
+        : name in current.system && !current.revision.edited.includes(name) ? null : current.form[name];
+      // Empty or unchanged system text is stored as NULL, so the generated text is shown.
+      return name in current.system && (value === '' || value === current.system[name]) ? null : value;
+    });
+    const columns = REPORT_FIELDS.map(([, column]) => column);
+    await client.query(
+      `INSERT INTO case_reports (case_id, updated_by, ${columns.join(', ')})
+       VALUES ($1, $2, ${columns.map((_, i) => `$${i + 3}`).join(', ')})
+       ON CONFLICT (case_id) DO UPDATE SET updated_by = excluded.updated_by, version = case_reports.version + 1,
+         ${columns.map((column) => `${column} = excluded.${column}`).join(', ')}`,
+      [item.id, investigatorKey, ...values]);
+    await client.query(
+      `INSERT INTO audit_logs (actor_investigator_id, action, entity_type, entity_id, details)
+       VALUES ($1, 'REPORT_EDITED', 'case', $2, $3)`,
+      [investigatorKey, caseId, { fields: changed.map(([name]) => name) }]);
+  });
+  return buildReport(db, item);
+}
 
 // The PDF is made here, so a download does not depend on the Python service.
 export async function caseReport(db, investigatorId, caseId) {
