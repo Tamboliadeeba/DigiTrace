@@ -53,9 +53,9 @@ export async function runAnalysis(db, config, job) {
       if (!await finishJob(client, job.id, job.datasetKey, 'COMPLETED')) return;
       await saveResult(client, job.id, result);
       if (result.model.status !== 'SCORED') return;
-      const modelKey = await saveModelVersion(client, result.model);
-      if (!modelKey) throw new AnalysisError('This model version name was already used. Train a model with a new version.');
-      await setJobModel(client, job.id, modelKey);
+      const model = await saveModelVersion(client, result.model);
+      result.model.version = model.version; // alerts report the same name as the database
+      await setJobModel(client, job.id, model.id);
       await saveRiskResults(client, job.id, job.datasetKey, result.accounts);
     });
   } catch (err) {
