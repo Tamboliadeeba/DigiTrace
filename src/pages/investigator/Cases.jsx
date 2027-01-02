@@ -162,7 +162,6 @@ function nearby(edges, suspect) {
 
 function MoneyTrail({ datasetId, suspect }) {
   const graph = useLoad(() => api.graph(datasetId), [datasetId]);
-  const [whole, setWhole] = useState(false);
   const [picked, setPicked] = useState(''); // the transfer chosen in the table
   const controls = useRef(null);
   const showTransfer = (id) => {
@@ -172,8 +171,9 @@ function MoneyTrail({ datasetId, suspect }) {
   };
   if (graph.loading || graph.error) return <Card title="Money Trail" icon={Share2}>{graph.error ? <Msg error={graph.error} /> : <p className="empty">Loading…</p>}</Card>;
   const ids = nearby(graph.data.edges, suspect);
-  const nodes = whole ? graph.data.nodes : graph.data.nodes.filter((n) => ids.has(n.id));
-  const edges = whole ? graph.data.edges : graph.data.edges.filter((e) => ids.has(e.source) && ids.has(e.target));
+  // Only the accounts linked to this case's suspect, never the whole file.
+  const nodes = graph.data.nodes.filter((n) => ids.has(n.id));
+  const edges = graph.data.edges.filter((e) => ids.has(e.source) && ids.has(e.target));
   const own = graph.data.edges.filter((e) => e.source === suspect || e.target === suspect);
   const total = (list) => money(list.reduce((s, e) => s + e.amount, 0));
   const inn = own.filter((e) => e.target === suspect);
@@ -184,8 +184,7 @@ function MoneyTrail({ datasetId, suspect }) {
         <h3 className="trail-title"><Share2 size={18} />Money Trail</h3>
         <p className="hint">The diamond is the suspect account. Arrows point the way money moved. Select an account or arrow for details.</p>
         <NetworkExplorer datasetId={datasetId} nodes={nodes} edges={edges} allEdges={graph.data.edges} suspect={suspect} controls={controls}
-          emptyText="No transfers for this account."
-          actions={<button type="button" className="btn small trail-all" onClick={() => setWhole(!whole)}>{whole ? 'Show near suspect' : 'Show all accounts'}</button>} />
+          emptyText="No transfers for this account." />
       </div>
       <Card title="Transfers In Time Order">
         <Table head={['Date & Time', 'From', 'To', 'Amount', 'Reference']} selected={picked} onRow={showTransfer} empty="No transfers for this account."
