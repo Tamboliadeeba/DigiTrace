@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import cytoscape from 'cytoscape';
 import { money } from '../../format.js';
+import { halo, PICKED_GLOW } from './glow.js';
 
 export const KINDS = {
   LOW: { color: '#2388FF', text: 'Normal Account' },
@@ -33,6 +34,12 @@ const STYLE = [
     'underlay-color': 'data(color)', 'underlay-opacity': 0.16, 'underlay-padding': 7, 'underlay-shape': 'ellipse',
     label: 'data(id)', color: '#fff', 'font-size': 15, 'font-weight': 700, 'text-valign': 'bottom', 'text-margin-y': 9,
     'text-background-color': '#061a38', 'text-background-opacity': 0.85, 'text-background-padding': 3, 'text-background-shape': 'roundrectangle',
+  } },
+  // Added after the layout has run, so the halo does not push the nodes apart.
+  { selector: 'node.glow', style: {
+    'background-image': (n) => [halo(n.hasClass('picked') ? PICKED_GLOW : n.data('color')), n.data('icon')],
+    'background-width': ['210%', '56%'], 'background-height': ['210%', '56%'], 'background-clip': ['none', 'node'],
+    'background-image-containment': ['over', 'inside'], 'bounds-expansion': 40,
   } },
   { selector: 'edge', style: {
     width: 1.8, 'curve-style': 'bezier', 'control-point-step-size': 46, 'line-color': '#27D3F5',
@@ -113,6 +120,8 @@ export default function NetworkMap({ cy, nodes, edges, selected, linkKey, onSele
       maxZoom: 3,
     });
     arrange(graph);
+    graph.nodes().addClass('glow');
+    fit(graph);
     graph.on('tap', (e) => { if (e.target === graph) handlers.current.onClear(); });
     graph.on('tap', 'node', (e) => handlers.current.onSelect(e.target.id()));
     graph.on('tap', 'edge', (e) => handlers.current.onLink(e.target.data('key')));

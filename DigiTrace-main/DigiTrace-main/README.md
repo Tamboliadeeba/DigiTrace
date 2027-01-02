@@ -1,86 +1,97 @@
-# DigiTrace
+# DigiTrace analysis service (Phases 08-09)
 
-Three parts, each run in its own terminal:
+An internal FastAPI service. It summarises validated transactions and scores accounts for unusual behaviour. A score is **not proof of fraud**.
 
-| Folder | What it is | Address |
+    Browser -> Node API -> PostgreSQL
+                  |
+                  +-- POST /internal/analyze --> this service (pandas, NumPy)
+
+- `app/routes` checks the secret and request size.
+- `app/utils/validators.py` checks the records.
+- `app/services/transaction_processor.py` calculates the summaries. `app/ml` holds features, the model and reasons; `app/services/rules.py` holds the fixed checks.
+
+## Setup and run
+
+Python 3.11 or newer, from `backend/python-service`:
+
+    python -m venv .venv
+    source .venv/bin/activate        # Windows: .venv\Scripts\activate
+    pip install -r requirements-dev.txt
+    cp .env.example .env             # Windows: copy .env.example .env
+    python -c "import secrets; print(secrets.token_hex(48))"
+
+Put that value in `INTERNAL_SERVICE_SECRET` in both `python-service/.env` and `backend/.env`. Then:
+
+    python -m app.main               # http://127.0.0.1:8000
+    python -m unittest -v
+
+## Variables
+
+| Variable | Where | Meaning |
 |---|---|---|
-| `frontend/` | React website | http://localhost:5173 |
-| `backend/` | Node API | http://localhost:5000/api |
-| `python-service/` | Analysis, rules and PDF reports | http://127.0.0.1:8000 |
+| INTERNAL_SERVICE_SECRET | both | Required here, 32+ characters |
+| HOST, PORT, MAX_BODY_BYTES | here | Default 127.0.0.1, 8000, 100 MB |
+| PYTHON_SERVICE_URL | backend | Such as `http://127.0.0.1:8000` |
+| PYTHON_SERVICE_TIMEOUT_MS | backend | Default 60000, at most 300000 |
 
-## You need
-Node 20.19+ (22 recommended), Python 3.10+, PostgreSQL 14+.
+## POST /internal/analyze
 
-## First-time setup
+Header `X-Internal-Secret`. Never expose this service to the internet. If Node runs on another machine, use a private network and HTTPS.
 
-1. Create an empty database called `digitrace` (in pgAdmin: right-click Databases > Create).
+Request:
 
-2. Make one long secret (run twice: one for JWT, one for the internal secret):
+    {"datasetId":"DS001","transactions":[{"transaction_id":"TXN124","from_account":"ACC_A",
+      "to_account":"ACC_B","amount":20000,"timestamp":"2026-12-20T10:35:00+05:30"}]}
 
-       node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
+Response (shortened):
 
-3. **Backend**
+    {"datasetId":"DS001","analysisType":"PRELIMINARY",
+     "summary":{"totalTransactions":1,"totalAmount":20000,"averageAmount":20000,"maxAmount":20000,"minAmount":20000,
+       "uniqueSourceAccounts":1,"uniqueDestinationAccounts":1,"uniqueAccounts":2,
+       "firstTransactionAt":"...","lastTransactionAt":"...","activeDays":1,"transactionsPerActiveDay":1.0},
+     "activity":{"timeZone":"Asia/Kolkata","byDay":[{"date":"2026-12-20","count":1,"amount":20000}],"byHour":[0,"... 24 counts"]},
+     "accounts":[{"accountId":"ACC_A","riskScore":null,"riskLevel":null,"reasons":[],"ruleFindings":[],"features":{},
+       "summary":{"transactionCount":1,"incomingCount":0,"outgoingCount":1,"totalIn":0,"totalOut":20000,"totalVolume":20000,
+         "uniqueCounterparties":1,"firstTransactionAt":"...","lastTransactionAt":"...","activeDays":1,"transactionsPerActiveDay":1.0}}]}
 
-       cd backend
-       npm install
-       copy .env.example .env      (Mac/Linux: cp .env.example .env)
+Errors are `{"error":"..."}`: 400 invalid data, 401 wrong secret, 413 too large, 500 analysis failed.
 
-   In `.env` set `DATABASE_URL=postgresql://postgres:YOUR_PASSWORD@localhost:5432/digitrace`,
-   `JWT_SECRET` and `INTERNAL_SERVICE_SECRET`. Then:
+Days and hours use India time. Timestamps are returned in UTC. An account's transfer to itself counts as one transaction.
 
-       npm run migrate
-       npm run create-investigator     (use ID INV001 to be able to edit fraud rules)
-       npm run dev
+## Model
 
-4. **Python service** (new terminal)
+Train once, then restart the service:
 
-       cd python-service
-       python -m venv .venv
-       .venv\Scripts\activate          (Mac/Linux: source .venv/bin/activate)
-       pip install -r requirements.txt
-       copy .env.example .env
+    python -m app.ml.train --version v1 --synthetic            # demonstration
+    python -m app.ml.train --version v2 --input past.csv       # your own transaction history
+    python -m unittest -v
 
-   Set `INTERNAL_SERVICE_SECRET` to the same value as the backend. Then:
+Without a model the service still returns summaries and rule findings, with null scores.
 
-       python -m app.main
+**Algorithm:** Isolation Forest (200 trees, fixed seed). It needs no labels and can score new datasets from a saved model. Local Outlier Factor was not chosen because it depends on feature scaling and distances. Trees need no scaling; large counts and amounts are log-compressed.
 
-   The first start trains a demo model on made-up data.
+**Features:** listed with their purpose in `app/ml/features.py`. Spike features use earlier transactions or days only; other features describe the whole dataset. Missing history counts as no change. Inactive days are not part of day averages.
 
-5. **Frontend** (new terminal)
+**Score:** the forest's anomaly value is mapped with fixed points from the training data: median 20, 90th percentile 40, 98th percentile 70, beyond the training maximum 100. So about 10% of data like the training data is flagged, whether or not fraud is present. LOW 0-39, MEDIUM 40-69, HIGH 70-100. Accounts with one transaction are not scored.
 
-       cd frontend
-       npm install
-       copy .env.example .env
-       npm run dev
+**Reasons:** values above the training 95th percentile, for scores of 40 or more. They are not the forest's internal calculation.
 
-Open http://localhost:5173, register a user, or log in as your investigator.
-Upload `samples/phase10_sample.csv` on **Upload & Score** to check the setup. The page accepts CSV only
-(save Excel files as CSV). Columns: `transaction_id, from_account, to_account, amount, timestamp`,
-with a time zone on every timestamp.
+**Rules** (never change the score): RAPID_PASS_THROUGH (80% sent on within an hour, at least Rs 10,000), RAPID_SPLIT (3 receivers in 10 minutes), COLLECT_AND_FORWARD (10 senders, half sent on quickly), HIGH_VELOCITY (10 transactions in an hour). These thresholds are starting values.
 
-## Updating an existing copy
-Stop all three programs first. Keep your own `backend/.env`, `python-service/.env`, `backend/storage/`
-and `python-service/models/`. Then run `npm install` and `npm run migrate` in `backend/`, and start all three again.
+**Versions:** saved as `models/<version>.joblib` with a `.json` description. A version cannot be overwritten. The newest is used unless `MODEL_VERSION` is set. Only load model files you created, because they can run code. Retrain after upgrading scikit-learn.
 
-## Connecting PostgreSQL
-`DATABASE_URL=postgresql://USER:PASSWORD@localhost:5432/digitrace` in `backend/.env`.
-If the password has `@ : / # ?`, URL-encode it (`@` becomes `%40`). The PostgreSQL service must be running.
+**Future labels:** `train` and `evaluate` in `app/ml/train.py` are where labelled data would be added.
 
-## "The analysis service failed"
-The backend reached something at `PYTHON_SERVICE_URL`, but it did not answer successfully.
-1. Look at the backend terminal for `Analysis service answered HTTP <status>`.
-2. `500`: the Python terminal shows the error under `Analysis failed`.
-3. `404`: another program is on port 8000, or an old copy of the service is running.
-4. If Python packages changed, restart the service. A warning that a model was not loaded means you
-   should train a new one: `python -m app.ml.train --version v2 --synthetic`.
+## Measured results (synthetic data only)
 
-## Tests
-`backend`: set `TEST_DATABASE_URL` to a separate empty database, then `npm test`.
-`python-service`: `pip install -r requirements-dev.txt`, then `python -m pytest`.
+Trained on seed 1, checked on seeds 3 to 6 (636 accounts, 20 planted mules each):
 
-## Limits
-- The demo model is trained on made-up data. Its flags are not reliable for real accounts.
-- Model retraining, approval and drift checks are not connected. The monitoring page only shows the model in use.
-- `_not-connected/` holds extra backend modules (account search, global search and export, audit viewer,
-  analytics, live updates). No page uses them and the server does not load them.
-- Forgot password and two-factor login are not built.
+| Measure | Result |
+|---|---|
+| Recall at score 40 or more | 1.00 |
+| Precision at score 40 or more | 0.28 to 0.32 |
+| Mules among HIGH accounts | 2 of 18, 4 of 18, 8 of 20, 3 of 17 |
+| Ordinary merchants flagged | all 15 |
+| Rules (any finding) | 20 of 20 mules, 21 accounts flagged |
+
+The rules look for the same patterns the generator plants, so their result proves little. None of this measures real-world performance.

@@ -1,79 +1,64 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, Bell, CheckCircle2, ChevronRight, FileText, Mail } from 'lucide-react';
-import { useNotes } from '../components/Layout.jsx';
-import { Badge, Banner, Card, Select, Stats } from '../components/ui.jsx';
-import { Donut } from '../components/charts.jsx';
-import { ago, dateTime } from '../format.js';
+import { Bell, Mail, MailOpen } from 'lucide-react';
+import { useNotes } from '../../components/Layout.jsx';
+import { Banner, Card, Msg, Select, Stats } from '../../components/ui.jsx';
 
-function useFiltered() {
-  const notes = useNotes();
-  const [tab, setTab] = useState('All');
-  const [q, setQ] = useState('');
-  const [since, setSince] = useState('');
+const TYPES = [['NEW_COMPLAINT', 'New complaint'], ['DATASET_ANALYSIS', 'Analysis'], ['REPORT', 'Report']];
+const when = (n) => new Date(n.lastOccurredAt || n.createdAt);
+
+// The record a notification is about is named in its message.
+function links(n) {
+  const find = (re) => n.message.match(re)?.[0];
+  const complaint = n.complaintId || find(/CMP\d+/);
+  const record = find(/CASE\d+/);
+  return [
+    complaint && [`/investigator/dashboard?complaint=${complaint}`, 'Open complaint and evidence'],
+    record && [`/investigator/cases/${record}`, n.type === 'REPORT' ? 'Open case and report' : 'Open case'],
+    n.type === 'DATASET_ANALYSIS' && ['/investigator/upload', 'Open Upload & Score'],
+  ].filter(Boolean);
+}
+
+export function Notifications() {
+  const { items, unread, markRead } = useNotes();
   const [type, setType] = useState('');
-  const rows = notes.items.filter((n) => (tab === 'All' || (tab === 'Unread' && !n.read) || (tab === 'Read' && n.read) || (tab === 'Critical' && n.severity === 'HIGH'))
-    && (!q || `${n.title || ''} ${n.message} ${n.complaintId || ''}`.toLowerCase().includes(q.toLowerCase()))
-    && (!type || n.title === type) && (!since || (n.createdAt || '') >= since));
-  const types = [...new Set(notes.items.map((n) => n.title).filter(Boolean))];
-  return { ...notes, rows, tab, setTab, q, setQ, since, setSince, type, setType, types };
-}
+  const [state, setState] = useState('');
+  const [day, setDay] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const shown = items.filter((n) => (!type || n.type === type) && (!state || n.read === (state === 'read'))
+    && (!day || when(n).toLocaleDateString('en-CA') === day));
+  const read = async (ids) => {
+    setBusy(true); setError('');
+    try { await markRead(ids); } catch (e) { setError(e.message); }
+    setBusy(false);
+  };
 
-function Filters({ f, tabs }) {
-  return (
-    <div className="filters">
-      {tabs.map((t) => <button key={t} className={`btn ${f.tab === t ? 'primary' : ''}`} onClick={() => f.setTab(t)}>{t}</button>)}
-      <Select aria-label="Type" value={f.type} onChange={f.setType} options={[['', 'All types'], ...f.types]} />
-      <label>Since <input type="date" value={f.since} onChange={(e) => f.setSince(e.target.value)} /></label>
-      <input aria-label="Search notifications" placeholder="Search…" value={f.q} onChange={(e) => f.setQ(e.target.value)} />
-    </div>
-  );
-}
-
-function Feed({ f, to, param = 'q' }) {
-  return (
-    <ul className="feed">
-      {f.rows.map((n) => (
-        <li key={n.id} className={n.read ? '' : 'unread'}>
-          {n.severity === 'HIGH' ? <AlertTriangle className="gold-text" /> : <FileText />}
-          <div><b>{n.title || 'Notification'}</b><span>{n.message}</span></div>
-          <small>{n.complaintId}</small>
-          <small title={dateTime(n.createdAt)}>{ago(n.createdAt)}</small>
-          {n.severity && <Badge value={n.severity} />}
-          <button className="btn small" disabled={n.read} onClick={() => f.markRead([n.id])}>{n.read ? 'Read' : 'Mark read'}</button>
-          {n.complaintId ? <Link aria-label={`Open ${n.complaintId}`} to={`${to}?${param}=${n.complaintId}`}><ChevronRight size={18} /></Link> : <span />}
-        </li>
-      ))}
-      {!f.rows.length && <li className="empty">No notifications match.</li>}
-    </ul>
-  );
-}
-const allUnread = (f) => <button className="btn primary" disabled={!f.unread} onClick={() => f.markRead(f.items.filter((n) => !n.read).map((n) => n.id))}>Mark All as Read</button>;
-
-export function UserNotifications() {
-  const f = useFiltered();
   return (
     <>
-      <Banner icon={Bell} title="Notifications" text="Stay updated on your complaints, evidence and investigation progress.">{allUnread(f)}</Banner>
-      <Stats items={[[Bell, f.items.length, 'Total Notifications'], [Mail, f.unread, 'Unread'], [CheckCircle2, f.items.length - f.unread, 'Read']]} />
-      <Filters f={f} tabs={['All', 'Unread', 'Read']} />
-      <Card title="Recent Activity"><Feed f={f} to="/user/complaints" param="open" /></Card>
-    </>
-  );
-}
-
-export function Alerts() {
-  const f = useFiltered();
-  const of = (s) => f.items.filter((n) => n.severity === s).length;
-  return (
-    <>
-      <Banner icon={Bell} title="Alerts &" accent="Notifications" text="Monitor fraud detection alerts, suspicious activity and investigation updates.">{allUnread(f)}</Banner>
-      <Stats items={[[FileText, f.items.length, 'Total Alerts'], [Mail, f.unread, 'Unread Alerts'], [AlertTriangle, of('HIGH'), 'Critical Alerts', true]]} />
-      <Filters f={f} tabs={['All', 'Unread', 'Critical']} />
-      <div className="grid three-one">
-        <Card title="Recent Alerts" icon={Bell}><Feed f={f} to="/investigator/complaints" /></Card>
-        <Card title="Alert Summary"><Donut data={[{ name: 'High priority', value: of('HIGH') }, { name: 'Medium priority', value: of('MEDIUM') }, { name: 'Informational', value: f.items.length - of('HIGH') - of('MEDIUM') }]} /></Card>
-      </div>
+      <Banner icon={Bell} title="Your" accent="Notifications" text="Updates on complaints, dataset analysis and reports.">
+        <button className="btn" disabled={busy || !unread} onClick={() => read(items.filter((n) => !n.read).map((n) => n.id))}>Mark All as Read</button>
+      </Banner>
+      <Stats items={[[Bell, items.length, 'Total Notifications'], [Mail, unread, 'Unread', true], [MailOpen, items.length - unread, 'Read']]} />
+      <Card title="Updates" icon={Bell} action={<div className="filters">
+        <Select aria-label="Notification type" value={type} onChange={setType} options={[['', 'All types'], ...TYPES]} />
+        <Select aria-label="Read status" value={state} onChange={setState} options={[['', 'Read and unread'], ['unread', 'Unread'], ['read', 'Read']]} />
+        <input type="date" aria-label="Date" value={day} onChange={(e) => setDay(e.target.value)} />
+      </div>}>
+        <Msg error={error} />
+        {shown.map((n) => (
+          <div key={n.id} className="filters" style={{ padding: '10px 0', borderBottom: '1px solid #27c5f522' }}>
+            <div style={{ flex: 1, minWidth: 220 }}>
+              <strong style={{ color: n.read ? 'var(--lightblue)' : 'var(--white)' }}>{n.title}</strong>
+              <div>{n.message}</div>
+              <small>{when(n).toLocaleString('en-IN')}{n.occurrences > 1 && `, occurred ${n.occurrences} times (last time shown)`}</small>
+            </div>
+            {links(n).map(([to, text]) => <Link key={to} className="btn small" to={to}>{text}</Link>)}
+            {!n.read && <button className="btn small primary" disabled={busy} onClick={() => read([n.id])}>Mark as Read</button>}
+          </div>
+        ))}
+        {!shown.length && <p className="empty">No notifications to show.</p>}
+      </Card>
     </>
   );
 }
