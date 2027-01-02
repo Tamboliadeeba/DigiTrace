@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { AlertTriangle, ArrowDownToLine, ArrowLeftRight, ArrowRight, ArrowUpFromLine, BarChart3, Brain, CheckCircle2, Fingerprint, Flag, Gauge, IndianRupee, Info, Landmark, Link as LinkIcon, RefreshCw, Search, Share2, Shield, ShieldCheck, Tag, Upload, Users, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { AlertTriangle, ArrowLeftRight, ArrowRight, BarChart3, Brain, CheckCircle2, Fingerprint, Flag, Gauge, IndianRupee, Info, Link as LinkIcon, RefreshCw, Search, Share2, Shield, ShieldCheck, Tag, Upload, Users, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { api } from '../../api/index.js';
 import { useLoad } from '../../hooks.js';
 import { Banner, Card, Details, Modal, Msg, Score, Select, Stats, Table } from '../../components/ui.jsx';
@@ -9,6 +9,7 @@ import { latestDataset, rememberDataset } from '../../dataset.js';
 import { date, dateTime, money } from '../../format.js';
 import NetworkMap, { KINDS, fit, kindOf, toLinks } from './NetworkMap.jsx';
 import AccountResults from './AccountResults.jsx';
+import AccountInfo from './AccountInfo.jsx';
 
 const sum = (list) => list.reduce((s, e) => s + e.amount, 0);
 const group = (list, key) => list.reduce((m, x) => { (m[key(x)] ||= []).push(x); return m; }, {});
@@ -214,7 +215,6 @@ export function Network() {
     if (hit && cy.current) { select(hit.id); cy.current.center(cy.current.getElementById(hit.id)); }
   };
   const info = detail.data?.accountId === selected ? detail.data : null;
-  const kind = info && KINDS[kindOf(info.riskLevel)];
   return (
     <div className="net">
       <section className="banner net-banner">
@@ -253,18 +253,7 @@ export function Network() {
             <ul className="net-tx">{link.list.map((e) => <li key={e.id}><b>{money(e.amount)}</b><span>{e.id}{e.type ? `, ${e.type}` : ''}</span><span>{dateTime(e.timestamp)}</span></li>)}</ul>
             {selected && <button type="button" className="btn small" onClick={() => setLinkKey('')}>Back to account</button>}
           </> : info ? <>
-            <div className="net-id"><span><Landmark size={36} /></span><div><small>Account Reference</small><strong>{info.accountId}</strong></div></div>
-            <dl className="net-rows">{[
-              [Users, 'Account Holder', info.accountHolder || 'Not available'],
-              [Landmark, 'Bank / Provider', info.bankName || 'Not available'],
-              [Tag, 'Risk Score', <Score value={info.riskScore} level={info.riskLevel} />],
-              [AlertTriangle, 'Risk Category', kind.text],
-              [ArrowDownToLine, 'Total Incoming', money(info.totalIn)],
-              [ArrowUpFromLine, 'Total Outgoing', money(info.totalOut)],
-              [Share2, 'Connected Accounts', statsFor(d, info.accountId).peers],
-              [Flag, 'Suspicious Activity', info.reasons?.length ? <span className="net-yes">Yes</span> : 'No'],
-            ].map(([Icon, k, v]) => <div key={k}><dt><Icon size={17} />{k}</dt><dd>{v}</dd></div>)}</dl>
-            {!!info.reasons?.length && <ul className="reasons">{info.reasons.map((r) => <li key={r}>{r}</li>)}</ul>}
+            <AccountInfo info={info} peers={statsFor(d, info.accountId).peers} />
           </> : <p>{detail.error ? '' : 'Loading…'}</p>}
           <Msg error={!link && detail.error} />
         </aside>}

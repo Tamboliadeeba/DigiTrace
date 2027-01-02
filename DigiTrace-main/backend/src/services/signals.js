@@ -40,21 +40,13 @@ function withRules(result, ruleAccounts) {
   }) };
 }
 
-// One bell notification per dataset and kind; occurrences counts the new alerts.
-const tell = (datasetId, type, title) => (client) => client.query(
-  `INSERT INTO notifications (investigator_id, title, message, type, dedupe_key)
-   SELECT uploaded_by, $2::text, $3::text, $4::text, $4::text || ':' || $1::text FROM datasets WHERE dataset_id = $1::text
-   ON CONFLICT (investigator_id, dedupe_key) DO UPDATE SET occurrences = notifications.occurrences + 1,
-     last_occurred_at = now(), is_read = false, read_at = NULL`,
-  [datasetId, title, `New alerts from dataset ${datasetId}`, type]);
-
 export async function afterAnalysis(db, config, outcome) {
   const { datasetId, status, result, ruleAccounts = [], transactions } = outcome;
   try {
     await generator.generateAlerts(db, {
       datasetId, status, result: status === 'COMPLETED' ? withRules(result, ruleAccounts) : result, modelVersion: result?.model?.version, analyzedAt: new Date().toISOString(), error: outcome.error, jobId: outcome.jobId,
     // Analysis status belongs to Notifications, so only fraud findings become alerts.
-    }, tell(datasetId, 'HIGH_RISK', 'High-risk account alerts'), (run) => alertRules.buildAlerts(run).filter((a) => a.alertType !== 'DATASET_ANALYSIS'));
+    }, undefined, (run) => alertRules.buildAlerts(run).filter((a) => a.alertType !== 'DATASET_ANALYSIS'));
     await db.query(
       `INSERT INTO notifications (investigator_id, title, message, type, severity, dedupe_key)
        SELECT d.uploaded_by, $2::text, $3::text, 'DATASET_ANALYSIS', $4, $2::text || ':' || $3::text FROM datasets d WHERE d.dataset_id = $1
@@ -64,7 +56,7 @@ export async function afterAnalysis(db, config, outcome) {
         `Dataset ${datasetId} ${status === 'COMPLETED' ? 'has been analysed' : 'could not be analysed'}`,
         status === 'COMPLETED' ? 'INFO' : 'MEDIUM']);
     if (status === 'COMPLETED') {
-      await generator.generateAlerts(db, { datasetId, accounts: ruleAccounts, transactions }, tell(datasetId, 'SUSPICIOUS', 'Suspicious transaction alerts'), alertRules.buildTransactionAlerts);
+      await generator.generateAlerts(db, { datasetId, accounts: ruleAccounts, transactions }, undefined, alertRules.buildTransactionAlerts);
     }
   } catch (err) {
     console.error(`Follow-up for ${datasetId} failed:`, err.message);

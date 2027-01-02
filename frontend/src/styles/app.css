@@ -245,7 +245,9 @@ input[role=switch]:checked { background: var(--cyan); } input[role=switch]:check
 .net-field { display: flex; align-items: center; gap: 6px; height: 42px; padding: 0 6px 0 12px; border: 1px solid var(--line); border-radius: 9px; background: #081d3d; color: var(--cyan); }
 .net-field:focus-within { border-color: var(--cyan); box-shadow: 0 0 10px #27c5f566; }
 .net-field input, .net-field select { border: 0 !important; background: #081d3d; color: var(--white); flex: 1; }
-.net-search { flex: 0 1 300px; }
+.net-field:not(.net-search) { flex: 0 1 220px; min-width: 0; }
+.net-field select { min-width: 0; }
+.net-search { flex: 1 1 200px; max-width: 320px; }
 .net-body { display: flex; gap: 12px; height: clamp(560px, calc(100vh - 345px), 820px); }
 .net-body > * { margin-top: 0 !important; }
 .net-stage { flex: 1; min-width: 0; position: relative; padding: 0; overflow: hidden; border-color: #27c5f599; box-shadow: inset 0 0 40px #1769aa44;
@@ -257,7 +259,7 @@ input[role=switch]:checked { background: var(--cyan); } input[role=switch]:check
 .net-panel { width: 320px; flex: none; overflow: hidden auto; white-space: normal; animation: net-open .25s ease-out; }
 @keyframes net-open { from { width: 0; padding-inline: 0; opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .net-panel { animation: none; } }
-.net-panel.red { border: 1px solid #ff4d5e; background: linear-gradient(160deg, #4a0d1a, #22060f); box-shadow: 0 0 22px #ff4d5e66, inset 0 0 30px #ff4d5e22; }
+html .card.net-panel.red { border: 1px solid #ff4d5e; background: linear-gradient(160deg, #4a0d1a, #24081a 55%, #0b1a3a); box-shadow: 0 0 22px #ff4d5e66, inset 0 0 30px #ff4d5e22; }
 .net-panel.red h3 svg, .net-panel.red .net-rows dt svg { color: var(--red); }
 .net-panel.red .net-rows div { border-color: #ff4d5e33; }
 .net-panel.red .net-rows dt, .net-panel.red small { color: #ffd5da; }
@@ -273,14 +275,18 @@ input[role=switch]:checked { background: var(--cyan); } input[role=switch]:check
 .net-panel .reasons { margin-top: 12px; font-size: 12px; }
 .net-tx { list-style: none; margin: 12px 0; } .net-tx li { display: grid; padding: 8px 0; border-bottom: 1px solid #27c5f522; } .net-tx span { font-size: 12px; color: var(--lightblue); }
 @media (max-width: 1100px) {
-  .net-body { flex-direction: column; height: auto; }
-  .net-stage { height: 560px; flex: none; }
-  .net-panel { position: fixed; inset: auto 0 0 auto; width: min(360px, 100%); max-height: 65vh; z-index: 12; animation: none; }
+  .net-panel { width: 280px; }
   .net-art { display: none; } .net-shield { margin-left: auto; }
 }
+/* Phones: there is no room beside the graph, so the drawer is a sheet along the bottom.
+   The page gets extra space below, so the graph can be scrolled clear of the sheet. */
 @media (max-width: 800px) {
+  .net-body { flex-direction: column; height: auto; }
+  .net-stage { height: 560px; flex: none; }
+  .net-panel { position: fixed; inset: auto 0 0 auto; width: min(360px, 100%); max-height: 50vh; z-index: 12; animation: none; }
+  .net:has(.with-drawer) { padding-bottom: 50vh; }
   .net-shield { display: none; }
-  .net-field { flex: 1 1 100%; }
+  .net-field, .net-field:not(.net-search) { flex: 1 1 100%; max-width: none; }
   .net-stage .legend { font-size: 10px; gap: 2px; }
 }
 
@@ -302,3 +308,11 @@ input[role=switch]:checked { background: var(--cyan); } input[role=switch]:check
 .case-info .reasons { display: block; columns: 280px 2; column-gap: 14px; }
 .case-info .reasons li { break-inside: avoid; margin-bottom: 6px; padding-left: 8px; font-size: 13px; line-height: 1.4; }
 @media (max-width: 1100px) { .case-info { grid-template-columns: minmax(0, 1fr); } }
+
+/* Case details: full-width Money Trail, with the drawer beside it only after a selection */
+.trail-body { display: flex; align-items: flex-start; gap: 10px; }
+.trail-body > * { margin-top: 0 !important; }
+.trail-graph { flex: 1; min-width: 0; }
+.trail-body .net-panel { max-height: 640px; }
+@media (max-width: 800px) { .trail-body .net-panel { max-height: 50vh; } }
+.trail-graph .graph { height: 560px; }

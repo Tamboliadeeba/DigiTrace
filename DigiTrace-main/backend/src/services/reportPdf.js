@@ -71,9 +71,6 @@ export function renderReport(r) {
   const fields = (pairs) => table(null, pairs, [140, width - 140]);
 
   const c = r.complaint;
-  if (r.title && r.title !== 'Investigation Report') {
-    doc.font('Helvetica-Bold').fontSize(15).fillColor(NAVY).text(clean(r.title), LEFT, doc.y, { width });
-  }
   heading('Report information');
   fields([['Report ID', r.reportId], ['Case ID', r.caseId], ['Generated on', when(r.generatedOn)], ['Investigation status', label(r.status)],
     ['Case created', when(r.createdAt)], ['Assigned investigator', r.investigator], ['Fraud category', r.fraudCategory], ['Dataset', r.datasetId]]);
@@ -119,10 +116,6 @@ export function renderReport(r) {
       [140, 140, 110, width - 390]);
     if (stage.more) text(`${stage.more} more account links are not shown.`, { color: MUTED, size: 8.5 });
   });
-
-  for (const [title, value] of [['Investigator remarks', r.remarks], ['Recommended action', r.recommendedAction], ['Investigation conclusion', r.conclusion]]) {
-    if (value) { heading(title); text(value); }
-  }
 
   heading('Investigator remarks and history');
   if (r.history.length) {

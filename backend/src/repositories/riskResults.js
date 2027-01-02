@@ -1,26 +1,13 @@
 // Risk results, explanations and model records. Values are always passed as parameters.
 const BATCH = 5000;
 
-// A training run is identified by its version name and training time. The same run is registered once and reused.
-// A different run with a taken name (models retrained on another copy of the project) is registered as
-// name.2, name.3 and so on, so earlier records are never changed.
-async function registerRun(client, { version, algorithm, trainingData, trainedAt }) {
-  for (let revision = 1; revision <= 1000; revision += 1) {
-    const suffix = revision === 1 ? '' : `.${revision}`;
-    const name = version.slice(0, 50 - suffix.length) + suffix;
-    await client.query(
-      'INSERT INTO model_versions (version, description, trained_at) VALUES ($1, $2, $3) ON CONFLICT (version) DO NOTHING',
-      [name, `${algorithm} trained on ${trainingData} data`, trainedAt]);
-    const saved = (await client.query('SELECT id, trained_at FROM model_versions WHERE version = $1', [name])).rows[0];
-    if (new Date(saved.trained_at).getTime() === Date.parse(trainedAt)) return { id: saved.id, version: name };
-  }
-  throw new Error(`Too many training runs are registered as ${version}`);
-}
-
-// Returns { id, version }, where version is the name the run is registered under.
-export async function saveModelVersion(client, model) {
-  const { trainedAt, metrics } = model;
-  const saved = await registerRun(client, model);
+// Returns the model version's internal key, or null if the name was already used by another training run.
+export async function saveModelVersion(client, { version, algorithm, trainingData, trainedAt, metrics }) {
+  await client.query(
+    'INSERT INTO model_versions (version, description, trained_at) VALUES ($1, $2, $3) ON CONFLICT (version) DO NOTHING',
+    [version, `${algorithm} trained on ${trainingData} data`, trainedAt]);
+  const saved = (await client.query('SELECT id, trained_at FROM model_versions WHERE version = $1', [version])).rows[0];
+  if (new Date(saved.trained_at).getTime() !== Date.parse(trainedAt)) return null;
   if (metrics) {
     await client.query(
       `INSERT INTO model_metrics (model_version_id, "precision", recall, evaluated_at, extra_metrics)
@@ -28,7 +15,7 @@ export async function saveModelVersion(client, model) {
        WHERE NOT EXISTS (SELECT 1 FROM model_metrics WHERE model_version_id = $1::bigint AND evaluated_at = $4::timestamptz)`,
       [saved.id, metrics.precision, metrics.recall, metrics.evaluatedAt, JSON.stringify(metrics)]);
   }
-  return saved;
+  return saved.id;
 }
 
 export const setJobModel = (client, jobId, modelKey) => client.query(

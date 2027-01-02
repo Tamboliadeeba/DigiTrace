@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { CheckCircle2, FileText, Folder, Plus, Search, Share2 } from 'lucide-react';
+import { CheckCircle2, FileText, Folder, Plus, Search, Share2, X } from 'lucide-react';
 import { api } from '../../api/index.js';
 import { useLoad } from '../../hooks.js';
 import { Badge, Banner, Card, Details, Field, Modal, Msg, Score, Select, Stats, Table } from '../../components/ui.jsx';
@@ -9,6 +9,7 @@ import { date, dateTime, label, money } from '../../format.js';
 import { PdfButton } from '../../components/PdfButton.jsx';
 import { paymentItems } from '../../complaint.js';
 import NetworkGraph from './NetworkGraph.jsx';
+import AccountInfo from './AccountInfo.jsx';
 
 // The level is the one stored with the analysis result, sent by the backend.
 const Level = ({ level }) => (level ? <Badge value={level} text={level} /> : <Badge value="NOT_SCORED" text="NOT SCORED" />);
@@ -162,7 +163,7 @@ function nearby(edges, suspect) {
 
 function MoneyTrail({ datasetId, suspect }) {
   const graph = useLoad(() => api.graph(datasetId), [datasetId]);
-  const [picked, setPicked] = useState({ account: suspect });
+  const [picked, setPicked] = useState({}); // nothing is selected, so the drawer starts closed
   const [whole, setWhole] = useState(false);
   const account = useLoad(() => (picked.account ? api.account(datasetId, picked.account) : Promise.resolve(null)), [datasetId, picked.account]);
   if (graph.loading || graph.error) return <Card title="Money Trail" icon={Share2}>{graph.error ? <Msg error={graph.error} /> : <p className="empty">Loading…</p>}</Card>;
@@ -175,19 +176,23 @@ function MoneyTrail({ datasetId, suspect }) {
   const inn = own.filter((e) => e.target === suspect);
   const out = own.filter((e) => e.source === suspect);
   const info = account.data?.accountId === picked.account ? account.data : null;
+  const peers = new Set(graph.data.edges.filter((e) => e.source === picked.account || e.target === picked.account)
+    .map((e) => (e.source === picked.account ? e.target : e.source))).size;
   return (
     <>
-      <div className="grid three-one">
-        <Card title="Money Trail" icon={Share2} action={<button className="btn small" onClick={() => setWhole(!whole)}>{whole ? 'Show near suspect' : 'Show all accounts'}</button>}>
+      <div className="trail-body">
+        <Card className="trail-graph" title="Money Trail" icon={Share2} action={<button className="btn small" onClick={() => setWhole(!whole)}>{whole ? 'Show near suspect' : 'Show all accounts'}</button>}>
           <p className="hint">The diamond is the suspect account. Arrows point the way money moved. Select an account or arrow for details.</p>
           <NetworkGraph nodes={nodes} edges={edges} suspect={suspect} selected={picked.account} labels="all"
-            onSelect={(id) => setPicked({ account: id })} onEdge={(id) => setPicked({ edge: id })} />
+            onSelect={(id) => setPicked({ account: id })} onEdge={(id) => setPicked({ edge: id })} onClear={() => setPicked({})} />
         </Card>
-        <Card title={picked.edge ? 'Selected Transaction' : 'Selected Account'}>
-          {tx && <Details items={[['Reference', tx.id], ['From', tx.source], ['To', tx.target], ['Amount', money(tx.amount)], ['Date', dateTime(tx.timestamp)], ['Method', tx.type]]} />}
-          {info && <Details items={[['Account', info.accountId], ['Risk Score', <Score value={info.riskScore} level={info.riskLevel} />], ['Money received', money(info.totalIn)], ['Money sent', money(info.totalOut)]]} />}
-          <Msg error={picked.account && account.error} />
-        </Card>
+        {(tx || picked.account) && <aside className={`card net-panel ${tx ? '' : 'red'}`} aria-live="polite">
+          <header><h3>{tx ? 'Selected Transaction' : 'Selected Account'}</h3>
+            <button type="button" className="icon-btn" aria-label="Close panel" onClick={() => setPicked({})}><X size={20} /></button></header>
+          {tx ? <Details items={[['Reference', tx.id], ['From', tx.source], ['To', tx.target], ['Amount', money(tx.amount)], ['Date', dateTime(tx.timestamp)], ['Method', tx.type]]} />
+            : info ? <AccountInfo info={info} peers={peers} /> : <p>{account.error ? '' : 'Loading…'}</p>}
+          <Msg error={!tx && account.error} />
+        </aside>}
       </div>
       <Card title="Transfers In Time Order">
         <Table head={['Date & Time', 'From', 'To', 'Amount', 'Reference']} selected={picked.edge} onRow={(id) => setPicked({ edge: id })} empty="No transfers for this account."

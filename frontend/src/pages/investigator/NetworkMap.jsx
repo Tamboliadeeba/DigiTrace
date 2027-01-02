@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import cytoscape from 'cytoscape';
 import { money } from '../../format.js';
+import { halo, PICKED_GLOW } from './glow.js';
 
 export const KINDS = {
   LOW: { color: '#2388FF', text: 'Normal Account' },
@@ -34,6 +35,12 @@ const STYLE = [
     label: 'data(id)', color: '#fff', 'font-size': 15, 'font-weight': 700, 'text-valign': 'bottom', 'text-margin-y': 9,
     'text-background-color': '#061a38', 'text-background-opacity': 0.85, 'text-background-padding': 3, 'text-background-shape': 'roundrectangle',
   } },
+  // Added after the layout has run, so the halo does not push the nodes apart.
+  { selector: 'node.glow', style: {
+    'background-image': (n) => [halo(n.hasClass('picked') ? PICKED_GLOW : n.data('color')), n.data('icon')],
+    'background-width': ['210%', '56%'], 'background-height': ['210%', '56%'], 'background-clip': ['none', 'node'],
+    'background-image-containment': ['over', 'inside'], 'bounds-expansion': 40,
+  } },
   { selector: 'edge', style: {
     width: 1.8, 'curve-style': 'bezier', 'control-point-step-size': 46, 'line-color': '#27D3F5',
     'target-arrow-color': '#27D3F5', 'target-arrow-shape': 'triangle', 'arrow-scale': 1.2,
@@ -44,7 +51,7 @@ const STYLE = [
   } },
   { selector: 'edge.high', style: { 'line-color': '#FFD04A', 'target-arrow-color': '#FFD04A', 'mid-source-arrow-color': '#fff1b8', 'underlay-color': '#FFD04A' } },
   { selector: 'edge.amount', style: { label: 'data(label)' } },
-  { selector: 'node.picked', style: { 'border-width': 6, 'underlay-opacity': 0.4, 'underlay-padding': 13, 'font-size': 16 } },
+  { selector: 'node.picked', style: { 'border-width': 6, 'underlay-color': '#ff4d5e', 'underlay-opacity': 0.55, 'underlay-padding': 13, 'font-size': 16 } },
   { selector: 'edge.picked', style: { width: 4.5, 'underlay-opacity': 0.35, 'z-index': 20 } },
   { selector: '.faded', style: { opacity: 0.12 } },
   { selector: '.hidden', style: { display: 'none' } },
@@ -68,6 +75,21 @@ export function fit(graph) {
   graph.resize();
   graph.fit(undefined, 45);
   if (graph.zoom() > 1.25) { graph.zoom(1.25); graph.center(); }
+  graph.scratch('_fitted', view(graph));
+}
+const view = (graph) => `${graph.zoom()} ${graph.pan().x} ${graph.pan().y}`;
+
+// The canvas changes size when the side drawer opens or closes. A graph the investigator has not
+// moved is fitted again. A zoomed, dragged or searched view keeps its zoom and its centre.
+function follow(graph, before, now) {
+  if (view(graph) === graph.scratch('_fitted')) return fit(graph);
+  graph.resize();
+  graph.panBy({ x: (now.w - before.w) / 2, y: (now.h - before.h) / 2 });
+  const picked = graph.$('node.picked');
+  if (picked.length) {
+    const { x, y } = picked.renderedPosition();
+    if (x < 0 || y < 0 || x > now.w || y > now.h) graph.center(picked);
+  }
 }
 
 export default function NetworkMap({ cy, nodes, edges, selected, linkKey, onSelect, onLink, onClear, risk, links, labels }) {
@@ -98,6 +120,8 @@ export default function NetworkMap({ cy, nodes, edges, selected, linkKey, onSele
       maxZoom: 3,
     });
     arrange(graph);
+    graph.nodes().addClass('glow');
+    fit(graph);
     graph.on('tap', (e) => { if (e.target === graph) handlers.current.onClear(); });
     graph.on('tap', 'node', (e) => handlers.current.onSelect(e.target.id()));
     graph.on('tap', 'edge', (e) => handlers.current.onLink(e.target.data('key')));
@@ -106,7 +130,14 @@ export default function NetworkMap({ cy, nodes, edges, selected, linkKey, onSele
     graph.on('mouseover', 'node, edge', () => { box.current.style.cursor = 'pointer'; });
     graph.on('mouseout', 'node, edge', () => { box.current.style.cursor = ''; });
     cy.current = graph;
-    const watch = new ResizeObserver(() => fit(graph));
+    const sizeNow = () => ({ w: box.current.clientWidth, h: box.current.clientHeight });
+    let size = sizeNow();
+    const watch = new ResizeObserver(() => {
+      const now = sizeNow();
+      if (!now.w || !now.h || (now.w === size.w && now.h === size.h)) return;
+      follow(graph, size, now);
+      size = now;
+    });
     watch.observe(box.current);
     return () => { watch.disconnect(); graph.destroy(); cy.current = null; };
   }, [key]);

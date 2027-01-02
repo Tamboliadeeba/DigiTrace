@@ -1,7 +1,6 @@
 // Fills a DigiTrace website with made-up demo data through its normal API.
 // Run:  node samples/seed-demo.mjs            (the deployed site)
 //       node samples/seed-demo.mjs <api-url>  (another copy, e.g. http://localhost:5000/api)
-import { readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { Writable } from 'node:stream';
 
@@ -36,6 +35,8 @@ async function call(path, { method = 'GET', token, body, ok = [] } = {}) {
   return { status: res.status, data };
 }
 
+const daysAgo = (n) => new Date(Date.now() - n * 86400000).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+
 // A small one-page PDF, clearly marked as demo material.
 function pdf(text) {
   const stream = `BT /F1 14 Tf 60 760 Td (DEMO EVIDENCE - not a real record) Tj 0 -28 Td (${text}) Tj ET`;
@@ -55,28 +56,35 @@ function pdf(text) {
   return new Blob([out], { type: 'application/pdf' });
 }
 
-// The reference dataset is the single source of transaction IDs, amounts, dates and accounts.
-const CSV = readFileSync(new URL('./demo_transactions.csv', import.meta.url), 'utf8');
-const ROWS = new Map(CSV.trim().split(/\r?\n/).slice(1).map((line) => {
-  const [id, from, to, amount, timestamp] = line.split(',');
-  return [id, { id, from, to, amount: Number(amount), day: timestamp.slice(0, 10) }];
-}));
+// Money collected by one account and moved on quickly, a circular flow, and ordinary payments.
+function transactions() {
+  const rows = ['transaction_id,from_account,to_account,amount,timestamp'];
+  let n = 0;
+  const add = (from, to, amount, day, time) =>
+    rows.push(`DTX${String(++n).padStart(3, '0')},${from},${to},${amount},${daysAgo(day)}T${time}:00+05:30`);
+  [49000, 48500, 47000, 49900, 45000, 46500, 48000, 49500].forEach((amt, i) =>
+    add(`ACC_VICTIM${i + 1}`, 'ACC_MULE1', amt, 5, `10:${String(i * 2).padStart(2, '0')}`));
+  [95000, 92000, 90000, 88000].forEach((amt, i) => add('ACC_MULE1', `ACC_LAYER${i + 1}`, amt, 5, `10:${20 + i}`));
+  [1, 2, 3, 4].forEach((i) => add(`ACC_LAYER${i}`, 'ACC_CASHOUT', 85000 - i * 1000, 5, `10:${30 + i}`));
+  add('ACC_RING_A', 'ACC_RING_B', 75000, 4, '14:00');
+  add('ACC_RING_B', 'ACC_RING_C', 73000, 4, '14:05');
+  add('ACC_RING_C', 'ACC_RING_A', 71000, 4, '14:10');
+  for (let i = 1; i <= 14; i++) add(`ACC_CUST${i}`, `ACC_SHOP${(i % 4) + 1}`, 200 + i * 135, 1 + (i % 6), `${10 + (i % 8)}:15`);
+  return new Blob([rows.join('\n') + '\n'], { type: 'text/csv' });
+}
 
-const complaint = (title, category, ref, bank, description) => {
-  const row = ROWS.get(ref);
-  if (!row) throw new Error(`${ref} is not in demo_transactions.csv.`);
-  return {
-    title, category, bank, description: `[DEMO] ${description}`, amount: row.amount,
-    incidentDate: row.day, transactionDate: row.day, paymentMethod: 'UPI', transactionId: row.id, recipient: row.to,
-  };
-};
+const complaint = (title, category, amount, day, bank, description) => ({
+  title, category, amount, bank, description: `[DEMO] ${description}`,
+  incidentDate: daysAgo(day), transactionDate: daysAgo(day), paymentMethod: 'UPI',
+  transactionId: `DEMO-UPI-${day}${Math.round(amount)}`, recipient: 'ACC_MULE1',
+});
 
 const COMPLAINTS = [
-  complaint('Money sent to a fake KYC agent', 'UPI Fraud', 'DTX001', 'State Bank of India', 'A caller asked for a payment to update KYC and then stopped answering.'),
-  complaint('Payment request posing as a refund', 'Fake Payment Request', 'DTX002', 'PhonePe', 'A collect request was sent as a refund and money left my account.'),
-  complaint('Phishing link took money from account', 'Phishing', 'DTX003', 'HDFC Bank', 'I opened a link about an electricity bill and then saw a debit.'),
-  complaint('Unknown debit from my account', 'Unauthorized Transaction', 'DTX047', 'ICICI Bank', 'A debit appeared that I did not make.'),
-  complaint('Online seller never delivered', 'Other', 'DTX048', 'Google Pay', 'I paid for an item that never arrived.'),
+  complaint('Money sent to a fake KYC agent', 'UPI Fraud', 49000, 5, 'State Bank of India', 'A caller asked for a payment to update KYC and then stopped answering.'),
+  complaint('Payment request posing as a refund', 'Fake Payment Request', 48500, 5, 'PhonePe', 'A collect request was sent as a refund and money left my account.'),
+  complaint('Phishing link took money from account', 'Phishing', 47000, 5, 'HDFC Bank', 'I opened a link about an electricity bill and then saw a debit.'),
+  complaint('Unknown debit from my account', 'Unauthorized Transaction', 12500, 8, 'ICICI Bank', 'A debit appeared that I did not make.'),
+  complaint('Online seller never delivered', 'Other', 3200, 12, 'Google Pay', 'I paid for an item that never arrived.'),
 ];
 
 async function main() {
@@ -108,29 +116,17 @@ async function main() {
     ids.push(id);
   }
 
-  // DTX047 exists only in this file, so finding it means the file is already uploaded.
-  const { match } = (await call(`/cases/match?complaintId=${ids[3]}`, { token: staff })).data;
-  if (!match) {
-    const old = (await call('/complaints', { token: user })).data.complaints.some((c) => c.transactionId?.startsWith('DEMO-UPI-'));
-    if (old) throw new Error('Old demo complaints found. Run "npm run sync-demo" in backend/, then run this script again.');
+  console.log('Uploading and analysing transactions...');
+  const form = new FormData();
+  form.append('file', transactions(), 'demo_transactions.csv');
+  const { datasetId } = (await call('/datasets', { method: 'POST', token: staff, body: form })).data;
+  await call(`/datasets/${datasetId}/analyze`, { method: 'POST', token: staff });
+  let status = 'PROCESSING';
+  for (let i = 0; i < 90 && status === 'PROCESSING'; i++) {
+    await new Promise((done) => setTimeout(done, 2000));
+    status = (await call(`/datasets/${datasetId}`, { token: staff })).data.status;
   }
-  let datasetId = match?.datasetStatus === 'COMPLETED' ? match.datasetId : null;
-  const uploaded = !datasetId;
-  if (uploaded) {
-    console.log('Uploading and analysing transactions...');
-    const form = new FormData();
-    form.append('file', new Blob([CSV], { type: 'text/csv' }), 'demo_transactions.csv');
-    datasetId = (await call('/datasets', { method: 'POST', token: staff, body: form })).data.datasetId;
-    await call(`/datasets/${datasetId}/analyze`, { method: 'POST', token: staff });
-    let status = 'PROCESSING';
-    for (let i = 0; i < 90 && status === 'PROCESSING'; i++) {
-      await new Promise((done) => setTimeout(done, 2000));
-      status = (await call(`/datasets/${datasetId}`, { token: staff })).data.status;
-    }
-    if (status !== 'COMPLETED') throw new Error(`The analysis ended as ${status}. Run this script again.`);
-  } else {
-    console.log(`Transactions are already saved as ${datasetId}.`);
-  }
+  if (status !== 'COMPLETED') throw new Error(`The analysis ended as ${status}. Run this script again.`);
 
   console.log('Reviewing complaints and creating cases...');
   const review = (id, state, remark) =>
@@ -156,8 +152,7 @@ async function main() {
     await call(`/cases/${caseId}`, { method: 'PATCH', token: staff, body: { status: state, remark } });
   }
 
-  // Only after a new upload, so running again does not keep changing alerts.
-  const alerts = !uploaded ? [] : (await call('/investigator/alerts?status=NEW&limit=100', { token: staff })).data.alerts;
+  const alerts = (await call('/investigator/alerts?status=NEW&limit=100', { token: staff })).data.alerts;
   for (const a of alerts.slice(0, 2)) {
     await call(`/investigator/alerts/${a.id}/status`, { method: 'PATCH', token: staff, body: { status: 'ACKNOWLEDGED', remarks: 'Checking this one.' } });
   }

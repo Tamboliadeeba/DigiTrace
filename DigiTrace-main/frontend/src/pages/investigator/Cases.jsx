@@ -25,21 +25,12 @@ export function CreateCaseForm({ complaintId, onCreated }) {
   const [manual, setManual] = useState(null); // accounts to choose from when the transaction is missing
   const queue = useLoad(() => (complaintId ? Promise.resolve(null) : api.reviewQueue()), [complaintId]);
   const complaints = queue.data?.complaints || [];
-  const [picked, setPicked] = useState(complaintId || '');
-  const [datasetId, setDatasetId] = useState(() => (latestDataset() === 'latest' ? '' : latestDataset()));
-  const found = useLoad(() => (picked ? api.matchComplaint(picked).then((r) => ({ ...r, complaintId: picked })) : Promise.resolve(null)), [picked]);
-  // Ignore the answer for a complaint that is no longer selected.
-  const lookup = found.data?.complaintId === picked ? found.data : null;
-  const match = lookup?.match;
-  const searching = Boolean(picked) && !lookup && !found.error;
-
-  // Fill in the dataset that holds the complaint's transaction.
-  useEffect(() => { if (match) { setDatasetId(match.datasetId); setManual(null); setError(''); } }, [match?.datasetId, lookup?.complaintId]);
 
   async function create(e) {
     e.preventDefault();
     const body = Object.fromEntries(new FormData(e.target));
     body.datasetId = body.datasetId.trim().toUpperCase();
+    if (!body.datasetId) return setError('Enter the dataset ID.');
     setError('');
     setBusy(true);
     try {
@@ -48,7 +39,7 @@ export function CreateCaseForm({ complaintId, onCreated }) {
       else navigate(`/investigator/cases/${made.caseId}`);
     } catch (err) {
       setError(err.message);
-      if (err.status === 422 && body.datasetId) {
+      if (err.status === 422) {
         try { setManual((await api.results(body.datasetId)).accounts); }
         catch (failed) { setError(`Analysed accounts could not be loaded. ${failed.message}`); }
       }
@@ -59,20 +50,11 @@ export function CreateCaseForm({ complaintId, onCreated }) {
   return (
     <form className="stack" onSubmit={create} onChange={(e) => { if (e.target.name !== 'accountReference') setManual(null); }}>
       {complaintId ? <input type="hidden" name="complaintId" value={complaintId} />
-        : <Field label="Complaint"><select name="complaintId" required value={picked} onChange={(e) => { setPicked(e.target.value); setError(''); }}><option value="">{queue.loading ? 'Loading complaints…' : complaints.length ? 'Choose a complaint' : 'No complaints available'}</option>{complaints.map((c) => <option key={c.complaintId} value={c.complaintId}>{c.complaintId} – {c.userName}</option>)}</select></Field>}
-      <Field label="Dataset ID"><input name="datasetId" value={datasetId} onChange={(e) => setDatasetId(e.target.value)} placeholder="Filled automatically, or e.g. DS001" /></Field>
-      {searching && <p className="hint" role="status">Looking for the complaint’s transaction…</p>}
-      {match && datasetId.trim().toUpperCase() === match.datasetId && <>
-        <Details items={[['Transaction', match.transactionId], ['Amount', money(match.amount)], ['From', match.fromAccount],
-          ['Suspect account', match.suspectAccount], ['Risk score', <Score value={match.riskScore} level={match.riskLevel} />], ['Risk level', <Level level={match.riskLevel} />]]} />
-        {!match.amountMatches && <p className="msg" role="status">The transaction amount differs from the complaint amount. Check before creating the case.</p>}
-      </>}
-      {lookup && !match && <p className="hint" role="status">{lookup.complaintTransactionId
-        ? `Transaction ID ${lookup.complaintTransactionId} is not in any uploaded dataset. Upload the file that contains it, or press Create Case to choose the account manually.`
-        : 'This complaint has no transaction ID. Enter a dataset ID and press Create Case to choose the account manually.'}</p>}
+        : <Field label="Complaint"><select name="complaintId" required><option value="">{queue.loading ? 'Loading complaints…' : complaints.length ? 'Choose a complaint' : 'No complaints available'}</option>{complaints.map((c) => <option key={c.complaintId} value={c.complaintId}>{c.complaintId} – {c.userName}</option>)}</select></Field>}
+      <Field label="Dataset ID"><input name="datasetId" required defaultValue={latestDataset() === 'latest' ? '' : latestDataset()} placeholder="e.g. DS001" /></Field>
       {manual && <Field label="Suspect account (manual selection)"><select name="accountReference" required><option value="">Choose an account</option>{manual.map((a) => <option key={a.accountId} value={a.accountId}>{a.accountId}{a.riskScore != null && ` (score ${a.riskScore})`}</option>)}</select></Field>}
-      <Msg error={error || queue.error || found.error} />
-      <button className="btn primary" disabled={busy || searching}>{busy ? 'Creating…' : 'Create Case'}</button>
+      <Msg error={error || queue.error} />
+      <button className="btn primary" disabled={busy}>{busy ? 'Creating…' : 'Create Case'}</button>
     </form>
   );
 }

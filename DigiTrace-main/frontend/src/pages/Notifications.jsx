@@ -1,4 +1,3 @@
-import { dateTime } from '../../format.js';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bell, Mail, MailOpen } from 'lucide-react';
@@ -52,7 +51,7 @@ export function Notifications() {
             <div style={{ flex: 1, minWidth: 220 }}>
               <strong style={{ color: n.read ? 'var(--lightblue)' : 'var(--white)' }}>{n.title}</strong>
               <div>{n.message}</div>
-              <small>{dateTime(when(n))}{n.occurrences > 1 && `, occurred ${n.occurrences} times (last time shown)`}</small>
+              <small>{when(n).toLocaleString('en-IN')}{n.occurrences > 1 && `, occurred ${n.occurrences} times (last time shown)`}</small>
             </div>
             {links(n).map(([to, text]) => <Link key={to} className="btn small" to={to}>{text}</Link>)}
             {!n.read && <button className="btn small primary" disabled={busy} onClick={() => read([n.id])}>Mark as Read</button>}

@@ -6,7 +6,6 @@ import { useLoad } from '../../hooks.js';
 import { Banner, Card, Details, Field, Msg, Table } from '../../components/ui.jsx';
 import { date, dateTime, label, money } from '../../format.js';
 import { PdfButton } from '../../components/PdfButton.jsx';
-import { EditReport } from '../../components/EditReport.jsx';
 
 const show = (v) => v || 'Not available';
 const rupees = (v) => (v == null ? 'Not available' : money(v));
@@ -17,25 +16,7 @@ export function Report() {
   const [typed, setTyped] = useState(null);
   const cases = useLoad(() => api.cases().then((d) => d.cases));
   const load = useLoad(() => (caseId ? api.reportPreview(caseId) : Promise.resolve(null)), [caseId]);
-  const [saved, setSaved] = useState(null); // the report returned by the last save
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(null); // remarks typed on the page but not saved
-  const [note, setNote] = useState({});
-  const [busy, setBusy] = useState(false);
-  const report = saved?.caseId === caseId ? saved : load.data?.caseId === caseId ? load.data : null;
-  const typedRemarks = draft?.caseId === caseId ? draft : null;
-
-  function keep(next) {
-    setSaved(next); setDraft(null); setEditing(false); setNote({ caseId, ok: 'Report saved.' });
-  }
-  const reload = () => { setSaved(null); load.reload(); };
-
-  async function saveRemarks() {
-    setBusy(true); setNote({});
-    try { keep(await api.saveReport(caseId, { version: typedRemarks.version, remarks: typedRemarks.text })); }
-    catch (e) { setNote({ caseId, error: e.message }); if (e.status === 409) reload(); }
-    setBusy(false);
-  }
+  const report = load.data?.caseId === caseId ? load.data : null;
   function choose(value) {
     const id = value.trim().toUpperCase();
     const match = cases.data?.some((c) => c.caseId === id);
@@ -60,11 +41,7 @@ export function Report() {
         : <>
           <div className="filters">
             <PdfButton key={caseId} caseId={caseId} className="btn primary" />
-            {report.form && <button className="btn" onClick={() => { setNote({}); setEditing(true); }}>Edit Report</button>}
           </div>
-          {note.caseId === caseId && <Msg error={note.error} ok={note.ok} />}
-          {editing && <EditReport caseId={caseId} initial={report.form} version={report.revision.version} draftRemarks={typedRemarks}
-            onSaved={keep} onClose={() => setEditing(false)} onConflict={reload} />}
           <Card title="Report Information">
             <Details items={[['Report ID', report.reportId], ['Case ID', report.caseId], ['Generated on', date(report.generatedOn)], ['Investigation status', label(report.status)]]} />
           </Card>
@@ -94,17 +71,6 @@ export function Report() {
           <Card title="Transaction Analysis">
             <Details items={[['Money received', money(report.analysis.received.amount)], ['Money sent', money(report.analysis.sent.amount)], ['Transfers in', report.analysis.received.count], ['Transfers out', report.analysis.sent.count]]} />
           </Card>
-          {report.form && <Card title="Investigator Remarks">
-            <div className="stack">
-              <Field label="Remarks (included in the PDF)">
-                <textarea rows={4} maxLength={5000} value={typedRemarks ? typedRemarks.text : report.remarks}
-                  onChange={(e) => setDraft({ caseId, text: e.target.value, version: typedRemarks?.version ?? report.revision.version })} />
-              </Field>
-              <span className="buttons"><button className="btn primary" disabled={busy || !typedRemarks} onClick={saveRemarks}>{busy ? 'Saving…' : 'Save Remarks'}</button></span>
-            </div>
-          </Card>}
-          {report.recommendedAction && <Card title="Recommended Action"><p>{report.recommendedAction}</p></Card>}
-          {report.conclusion && <Card title="Investigation Conclusion"><p>{report.conclusion}</p></Card>}
           <Card title="Remarks And History">
             <Table head={['Date & Time', 'Action', 'By', 'Remark']} empty="No history is recorded."
               rows={report.history.map((h, i) => [i, dateTime(h.at), label(h.action), h.by, h.remark || '—'])} />
