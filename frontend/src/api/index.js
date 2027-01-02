@@ -37,6 +37,7 @@ export const api = {
 
   createCase: (body) => post('/cases', body),
   matchComplaint: (cid) => request(`/cases/match?complaintId=${id(cid)}`), // EXTRA
+  caseTransactions: (ds, q) => request(`/cases/transactions?datasetId=${id(ds)}&q=${id(q)}`),
   cases: () => request('/cases'), // EXTRA
   caseById: (c) => request(`/cases/${id(c)}`),
   updateCase: (c, body) => patch(`/cases/${id(c)}`, body),
