@@ -8,7 +8,7 @@ import { dateTime, money } from '../../format.js';
 import NetworkMap, { KINDS, fit, toLinks } from './NetworkMap.jsx';
 import AccountInfo from './AccountInfo.jsx';
 
-export default function NetworkExplorer({ datasetId, nodes, edges, allEdges = edges, suspect, initial = '', emptyText, actions, controls }) {
+export default function NetworkExplorer({ datasetId, nodes, edges, allEdges = edges, suspect, initial = '', emptyText, actions, controls, trail = false }) {
   const [picked, setPicked] = useState(initial);
   const [linkKey, setLinkKey] = useState('');
   const [open, setOpen] = useState(false); // the side drawer stays shut until an account or arrow is chosen
@@ -16,7 +16,7 @@ export default function NetworkExplorer({ datasetId, nodes, edges, allEdges = ed
   const [missing, setMissing] = useState('');
   const [risk, setRisk] = useState('');
   const [links, setLinks] = useState('all');
-  const [labels, setLabels] = useState('key');
+  const [labels, setLabels] = useState(trail ? 'all' : 'key');
   const cy = useRef(null);
   const selected = nodes.some((n) => n.id === picked) ? picked : '';
   const link = linkKey ? toLinks(edges).find((l) => l.key === linkKey) : null;
@@ -35,7 +35,7 @@ export default function NetworkExplorer({ datasetId, nodes, edges, allEdges = ed
     return () => window.removeEventListener('keydown', onKey);
   }, []);
   const zoom = (factor) => cy.current?.zoom({ level: cy.current.zoom() * factor, renderedPosition: { x: cy.current.width() / 2, y: cy.current.height() / 2 } });
-  const reset = () => { setRisk(''); setLinks('all'); setLabels('key'); close(); setFind(''); setMissing(''); if (cy.current) fit(cy.current); };
+  const reset = () => { setRisk(''); setLinks('all'); setLabels(trail ? 'all' : 'key'); close(); setFind(''); setMissing(''); if (cy.current) fit(cy.current); };
   const search = (e) => {
     e.preventDefault();
     const q = find.trim().toLowerCase();
@@ -74,7 +74,8 @@ export default function NetworkExplorer({ datasetId, nodes, edges, allEdges = ed
             <ul className="net-tx">{link.list.map((e) => <li key={e.id}><b>{money(e.amount)}</b><span>{e.id}{e.type ? `, ${e.type}` : ''}</span><span>{dateTime(e.timestamp)}</span></li>)}</ul>
             {selected && <button type="button" className="btn small" onClick={() => setLinkKey('')}>Back to account</button>}
           </> : info ? <>
-            <AccountInfo info={info} peers={peers(info.accountId)} />
+            {/* The Money Trail counts only this complaint's transfers. */}
+            <AccountInfo info={info} peers={peers(info.accountId)} edges={allEdges} trail={trail} />
           </> : <p>{detail.error ? '' : 'Loading…'}</p>}
           <Msg error={!link && detail.error} />
         </aside>}

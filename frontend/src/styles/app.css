@@ -314,3 +314,17 @@ html .card.net-panel.red { border: 1px solid #ff4d5e; background: linear-gradien
 .trail-title { display: flex; align-items: center; gap: 8px; }
 .net-toolbar .btn.trail-all { width: auto; padding: 0 14px; }
 .case-page .trail .net-panel { padding: 16px; }
+
+/* Selected Account: incoming and outgoing tables, shared by both graph pages. */
+.net-panel.red { width: 390px; }
+.case-page .trail .net-panel.red { padding: 14px; }
+.net-flow { margin-top: 14px; }
+.net-flow h4 { display: flex; justify-content: space-between; padding: 7px 10px; border-radius: 8px 8px 0 0; background: linear-gradient(90deg, #a3162c, #5a0f1e); font-size: 13px; text-transform: uppercase; letter-spacing: .05em; }
+.net-flow table { width: 100%; min-width: 0; table-layout: fixed; border-collapse: collapse; font-size: 12px; border: 1px solid #ff4d5e55; }
+.net-flow th, .net-flow td { padding: 7px 8px; text-align: left; vertical-align: top; white-space: normal; overflow-wrap: anywhere; border-bottom: 1px solid #ff4d5e33; color: var(--white); }
+.net-flow th { background: #ff4d5e26; color: #ffd5da; font-weight: 600; }
+.net-flow th:nth-child(1) { width: 40%; } .net-flow th:nth-child(2) { width: 28%; }
+.net-flow td small { display: block; }
+.net-flow p, .net-note { padding: 8px 2px; font-size: 12px; color: #ffd5da; }
+@media (max-width: 1200px) { .net-panel.red { width: 340px; } }
+@media (max-width: 800px) { .net-panel.red { width: min(390px, 100%); max-height: 65vh; } }

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, ArrowLeftRight, ArrowRight, BarChart3, Brain, CheckCircle2, Fingerprint, Flag, Gauge, IndianRupee, Info, Search, Share2, Shield, ShieldCheck, Upload, Users } from 'lucide-react';
 import { api } from '../../api/index.js';
@@ -9,6 +9,7 @@ import { latestDataset, rememberDataset } from '../../dataset.js';
 import { date, dateTime, money } from '../../format.js';
 import AccountResults from './AccountResults.jsx';
 import NetworkExplorer from './NetworkExplorer.jsx';
+import { toLinks } from './NetworkMap.jsx';
 
 const sum = (list) => list.reduce((s, e) => s + e.amount, 0);
 const group = (list, key) => list.reduce((m, x) => { (m[key(x)] ||= []).push(x); return m; }, {});
@@ -186,6 +187,16 @@ const MAX_LINKS = 600; // more than this makes the browser layout unusably slow
 export function Network() {
   const d = useDataset(true);
   const [params] = useSearchParams();
+  const focus = params.get('account');
+  // Very large datasets draw only the highest-value links.
+  const drawn = useMemo(() => {
+    const pairs = toLinks(d.edges);
+    if (pairs.length <= MAX_LINKS) return { nodes: d.nodes, edges: d.edges, cut: 0 };
+    const rank = (p) => (p.source === focus || p.target === focus ? Infinity : p.total);
+    const kept = pairs.sort((a, b) => rank(b) - rank(a)).slice(0, MAX_LINKS);
+    const ids = new Set(kept.flatMap((p) => [p.source, p.target]));
+    return { nodes: d.nodes.filter((n) => ids.has(n.id)), edges: kept.flatMap((p) => p.list), cut: pairs.length - MAX_LINKS };
+  }, [d.nodes, d.edges, focus]);
   return (
     <div className="net">
       <section className="banner net-banner">
@@ -198,7 +209,7 @@ export function Network() {
         <span className="net-shield" aria-hidden="true"><Shield size={72} strokeWidth={1.2} /><Fingerprint size={32} /></span>
       </section>
 
-      <NetworkExplorer datasetId={d.id} nodes={d.nodes} edges={d.edges} initial={params.get('account') || ''}
+      <NetworkExplorer datasetId={d.id} nodes={drawn.nodes} edges={drawn.edges} allEdges={d.edges} initial={params.get('account') || ''}
         emptyText={d.busy || (d.loading ? 'Loading network…' : 'No accounts to show. Load or upload a dataset below.')} />
       {d.bar}
       {d.info?.status === 'FAILED' && <Msg error={`Risk scoring failed, so accounts are shown unscored. ${d.info.errorMessage || ''}`} />}

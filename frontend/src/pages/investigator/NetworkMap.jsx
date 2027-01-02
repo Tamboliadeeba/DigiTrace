@@ -41,7 +41,7 @@ const STYLE = [
     'background-width': ['210%', '56%'], 'background-height': ['210%', '56%'], 'background-clip': ['none', 'node'],
     'background-image-containment': ['over', 'inside'], 'bounds-expansion': 40,
   } },
-  { selector: 'node.suspect', style: { shape: 'diamond', 'background-color': '#4a3a0a', 'border-color': '#fff', width: 92, height: 92 } },
+  { selector: 'node.suspect', style: { shape: 'diamond', 'background-color': '#4a3a0a', 'border-color': '#FFD04A', 'border-width': 6, width: 92, height: 92 } },
   { selector: 'edge', style: {
     width: 1.8, 'curve-style': 'bezier', 'control-point-step-size': 46, 'line-color': '#27D3F5',
     'target-arrow-color': '#27D3F5', 'target-arrow-shape': 'triangle', 'arrow-scale': 1.2,
@@ -63,6 +63,14 @@ const STYLE = [
 function arrange(graph) {
   const nodes = graph.nodes();
   if (!nodes.length) return;
+  // A money trail reads left to right: one column for each step the money took.
+  if (nodes.every((n) => n.data('layer') !== undefined)) {
+    const columns = {};
+    nodes.forEach((n) => { (columns[n.data('layer')] ||= []).push(n); });
+    Object.entries(columns).forEach(([x, list]) => list.forEach((n, i) => n.position({ x: x * 260, y: (i - (list.length - 1) / 2) * 140 })));
+    fit(graph);
+    return;
+  }
   nodes.positions((n, i) => ({ x: 300 * Math.cos((2 * Math.PI * i) / nodes.length), y: 300 * Math.sin((2 * Math.PI * i) / nodes.length) }));
   graph.layout({ name: 'cose', animate: false, randomize: false, fit: false, nodeDimensionsIncludeLabels: true, nodeRepulsion: () => 22000, nodeOverlap: 30, idealEdgeLength: () => 115, componentSpacing: 45 }).run();
   const box = nodes.boundingBox();
@@ -109,7 +117,7 @@ export default function NetworkMap({ cy, nodes, edges, suspect, selected, linkKe
       elements: [
         ...nodes.map((n) => {
           const { color } = KINDS[level[n.id]];
-          return { data: { id: n.id, level: level[n.id], color, icon: bank(color), size: 50 + Math.min(degree[n.id] || 0, 8) * 4 } };
+          return { data: { id: n.id, layer: n.layer, level: level[n.id], color, icon: bank(color), size: 50 + Math.min(degree[n.id] || 0, 8) * 4 } };
         }),
         ...pairs.map((p) => ({
           data: { id: `link|${p.key}`, key: p.key, source: p.source, target: p.target, label: p.list.length > 1 ? `${money(p.total)} (${p.list.length})` : money(p.total) },

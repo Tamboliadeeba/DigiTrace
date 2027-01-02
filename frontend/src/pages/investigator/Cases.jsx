@@ -32,6 +32,14 @@ export function CreateCaseForm({ complaintId, onCreated }) {
   const lookup = found.data?.complaintId === picked ? found.data : null;
   const match = lookup?.match;
   const searching = Boolean(picked) && !lookup && !found.error;
+  const [transactionId, setTransactionId] = useState('');
+  const dataset = datasetId.trim().toUpperCase();
+  // Suggestions come only from the dataset entered above.
+  const txList = useLoad(() => (/^DS\d{3,19}$/.test(dataset)
+    ? api.caseTransactions(dataset, transactionId.trim()).then((r) => ({ ...r, term: transactionId }))
+    : Promise.resolve(null)), [dataset, transactionId]);
+  const suggestions = txList.data?.datasetId === dataset ? txList.data.transactions : [];
+  useEffect(() => { setTransactionId(match?.transactionId || ''); }, [match?.transactionId, picked]);
 
   // Fill in the dataset that holds the complaint's transaction.
   useEffect(() => { if (match) { setDatasetId(match.datasetId); setManual(null); setError(''); } }, [match?.datasetId, lookup?.complaintId]);
@@ -48,7 +56,7 @@ export function CreateCaseForm({ complaintId, onCreated }) {
       else navigate(`/investigator/cases/${made.caseId}`);
     } catch (err) {
       setError(err.message);
-      if (err.status === 422 && body.datasetId) {
+      if (err.status === 422 && body.datasetId && !body.transactionId.trim()) {
         try { setManual((await api.results(body.datasetId)).accounts); }
         catch (failed) { setError(`Analysed accounts could not be loaded. ${failed.message}`); }
       }
@@ -60,9 +68,12 @@ export function CreateCaseForm({ complaintId, onCreated }) {
     <form className="stack" onSubmit={create} onChange={(e) => { if (e.target.name !== 'accountReference') setManual(null); }}>
       {complaintId ? <input type="hidden" name="complaintId" value={complaintId} />
         : <Field label="Complaint"><select name="complaintId" required value={picked} onChange={(e) => { setPicked(e.target.value); setError(''); }}><option value="">{queue.loading ? 'Loading complaints…' : complaints.length ? 'Choose a complaint' : 'No complaints available'}</option>{complaints.map((c) => <option key={c.complaintId} value={c.complaintId}>{c.complaintId} – {c.userName}</option>)}</select></Field>}
-      <Field label="Dataset ID"><input name="datasetId" value={datasetId} onChange={(e) => setDatasetId(e.target.value)} placeholder="Filled automatically, or e.g. DS001" /></Field>
+      <Field label="Dataset ID"><input name="datasetId" value={datasetId} onChange={(e) => { setDatasetId(e.target.value); setTransactionId(''); setManual(null); }} placeholder="Filled automatically, or e.g. DS001" /></Field>
+      <Field label="Transaction ID"><input name="transactionId" list="case-transactions" autoComplete="off" value={transactionId} onChange={(e) => setTransactionId(e.target.value)} placeholder="Leave empty to use the complaint’s transaction" /></Field>
+      <datalist id="case-transactions">{suggestions.map((t) => <option key={t.transactionId} value={t.transactionId}>{`${t.fromAccount} → ${t.toAccount}, ${money(t.amount)}`}</option>)}</datalist>
+      {txList.error && <Msg error={txList.error} />}
       {searching && <p className="hint" role="status">Looking for the complaint’s transaction…</p>}
-      {match && datasetId.trim().toUpperCase() === match.datasetId && <>
+      {match && dataset === match.datasetId && transactionId.trim().toLowerCase() === match.transactionId.toLowerCase() && <>
         <Details items={[['Transaction', match.transactionId], ['Amount', money(match.amount)], ['From', match.fromAccount],
           ['Suspect account', match.suspectAccount], ['Risk score', <Score value={match.riskScore} level={match.riskLevel} />], ['Risk level', <Level level={match.riskLevel} />]]} />
         {!match.amountMatches && <p className="msg" role="status">The transaction amount differs from the complaint amount. Check before creating the case.</p>}
@@ -150,19 +161,9 @@ export function Cases() {
   );
 }
 
-// Accounts within two transfers of the suspect, in either direction.
-function nearby(edges, suspect) {
-  const seen = new Set([suspect]);
-  for (let hop = 0; hop < 2; hop += 1) {
-    const now = new Set(seen);
-    edges.forEach((e) => { if (now.has(e.source)) seen.add(e.target); if (now.has(e.target)) seen.add(e.source); });
-  }
-  return seen;
-}
-
-function MoneyTrail({ datasetId, suspect }) {
-  const graph = useLoad(() => api.graph(datasetId), [datasetId]);
-  const [whole, setWhole] = useState(false);
+// Only the transfers of this complaint, as traced by the backend.
+function MoneyTrail({ caseId, datasetId, suspect }) {
+  const graph = useLoad(() => api.caseTrail(caseId), [caseId]);
   const [picked, setPicked] = useState(''); // the transfer chosen in the table
   const controls = useRef(null);
   const showTransfer = (id) => {
@@ -171,10 +172,9 @@ function MoneyTrail({ datasetId, suspect }) {
     document.querySelector('.trail .net-body')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   };
   if (graph.loading || graph.error) return <Card title="Money Trail" icon={Share2}>{graph.error ? <Msg error={graph.error} /> : <p className="empty">Loading…</p>}</Card>;
-  const ids = nearby(graph.data.edges, suspect);
-  const nodes = whole ? graph.data.nodes : graph.data.nodes.filter((n) => ids.has(n.id));
-  const edges = whole ? graph.data.edges : graph.data.edges.filter((e) => ids.has(e.source) && ids.has(e.target));
-  const own = graph.data.edges.filter((e) => e.source === suspect || e.target === suspect);
+  const { nodes, edges, reason } = graph.data;
+  if (!edges.length) return <Card title="Money Trail" icon={Share2}><p className="empty">{reason}</p></Card>;
+  const own = edges.filter((e) => e.source === suspect || e.target === suspect);
   const total = (list) => money(list.reduce((s, e) => s + e.amount, 0));
   const inn = own.filter((e) => e.target === suspect);
   const out = own.filter((e) => e.source === suspect);
@@ -182,10 +182,9 @@ function MoneyTrail({ datasetId, suspect }) {
     <>
       <div className="net trail">
         <h3 className="trail-title"><Share2 size={18} />Money Trail</h3>
-        <p className="hint">The diamond is the suspect account. Arrows point the way money moved. Select an account or arrow for details.</p>
-        <NetworkExplorer datasetId={datasetId} nodes={nodes} edges={edges} allEdges={graph.data.edges} suspect={suspect} controls={controls}
-          emptyText="No transfers for this account."
-          actions={<button type="button" className="btn small trail-all" onClick={() => setWhole(!whole)}>{whole ? 'Show near suspect' : 'Show all accounts'}</button>} />
+        <p className="hint">Only this complaint’s money is shown: its transaction, then transfers made within 72 hours of the money arriving. The gold diamond is the suspect account.</p>
+        <NetworkExplorer datasetId={datasetId} nodes={nodes} edges={edges} suspect={suspect} controls={controls} trail
+          emptyText="No transfers for this complaint." />
       </div>
       <Card title="Transfers In Time Order">
         <Table head={['Date & Time', 'From', 'To', 'Amount', 'Reference']} selected={picked} onRow={showTransfer} empty="No transfers for this account."
@@ -232,7 +231,7 @@ export function CaseDetails() {
       <Card title={c.caseId} icon={Folder} action={<Badge value={c.status} />}>
         <Details items={[['Fraud Category', c.fraudCategory], ['Case Status', label(c.status)], ['Suspect Account', c.accountReference], ['Selected by', { MANUAL: 'Investigator (manual)', COMPLAINT_TRANSACTION: 'Complaint transaction' }[c.suspectSource]],
           ['Risk Score', <Score value={c.riskScore} level={c.riskLevel} />], ['Risk Level', <Level level={c.riskLevel} />],
-          ['Money received', money(account?.totalIn)], ['Money sent', money(account?.totalOut)], ['Dataset', c.datasetId], ['Investigator', c.assignedInvestigator], ['Created', dateTime(c.createdAt)]]} />
+          ['Money received', money(account?.totalIn)], ['Money sent', money(account?.totalOut)], ['Dataset', c.datasetId], ['Transaction ID', c.transactionId], ['Investigator', c.assignedInvestigator], ['Created', dateTime(c.createdAt)]]} />
       </Card>
       <div className="grid case-info">
         <Card title="Why Was This Account Flagged?">
@@ -245,7 +244,7 @@ export function CaseDetails() {
             : <p>Complaint details are not available.</p>}
         </Card>
       </div>
-      {c.datasetId && c.accountReference ? <MoneyTrail key={c.caseId} datasetId={c.datasetId} suspect={c.accountReference} />
+      {c.datasetId && c.accountReference ? <MoneyTrail key={c.caseId} caseId={c.caseId} datasetId={c.datasetId} suspect={c.accountReference} />
         : <Card title="Money Trail"><p className="empty">No dataset or suspect account is linked, so there is no money trail.</p></Card>}
       <Card title="Remarks And History">
         <ul className="list">{c.history.map((h, i) => (
