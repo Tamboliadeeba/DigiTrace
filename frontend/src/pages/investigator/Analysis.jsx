@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { AlertTriangle, ArrowLeftRight, ArrowRight, BarChart3, Brain, CheckCircle2, Fingerprint, Flag, Gauge, IndianRupee, Info, Link as LinkIcon, RefreshCw, Search, Share2, Shield, ShieldCheck, Tag, Upload, Users, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { AlertTriangle, ArrowDownToLine, ArrowLeftRight, ArrowRight, ArrowUpFromLine, BarChart3, Brain, CheckCircle2, Fingerprint, Flag, Gauge, IndianRupee, Info, Landmark, Link as LinkIcon, RefreshCw, Search, Share2, Shield, ShieldCheck, Tag, Upload, Users, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { api } from '../../api/index.js';
 import { useLoad } from '../../hooks.js';
 import { Banner, Card, Details, Modal, Msg, Score, Select, Stats, Table } from '../../components/ui.jsx';
@@ -9,13 +9,12 @@ import { latestDataset, rememberDataset } from '../../dataset.js';
 import { date, dateTime, money } from '../../format.js';
 import NetworkMap, { KINDS, fit, kindOf, toLinks } from './NetworkMap.jsx';
 import AccountResults from './AccountResults.jsx';
-import AccountInfo from './AccountInfo.jsx';
 
 const sum = (list) => list.reduce((s, e) => s + e.amount, 0);
 const group = (list, key) => list.reduce((m, x) => { (m[key(x)] ||= []).push(x); return m; }, {});
 
 // Shared by the four analysis pages: choose or upload a dataset, then load its accounts and graph.
-function useDataset() {
+function useDataset(network = false) {
   const [params] = useSearchParams();
   const [id, setId] = useState(() => params.get('dataset') || latestDataset());
   const [input, setInput] = useState(id === 'latest' ? '' : id);
@@ -25,8 +24,10 @@ function useDataset() {
     const info = await api.dataset(id);
     const real = info.datasetId || id;
     if (id === 'latest') setInput(real);
-    if (info.status !== 'COMPLETED') return { info, accounts: [], nodes: [], edges: [] };
-    const [{ accounts }, graph] = await Promise.all([api.allAccounts(real), api.graph(real)]);
+    // The network is built from the stored records, so it does not wait for risk scoring.
+    if (info.status !== 'COMPLETED' && !network) return { info, accounts: [], nodes: [], edges: [] };
+    const [{ accounts }, graph] = await Promise.all([
+      info.status === 'COMPLETED' ? api.allAccounts(real) : { accounts: [] }, api.graph(real, network)]);
     return { info, accounts: [...accounts].sort((a, b) => b.riskScore - a.riskScore), ...graph };
   }, [id]);
 
@@ -39,7 +40,8 @@ function useDataset() {
         status = (await api.dataset(target)).status;
         if (status === 'PROCESSING') await new Promise((r) => setTimeout(r, 2000));
       }
-      if (status !== 'COMPLETED') throw new Error(status === 'FAILED' ? 'Analysis failed.' : 'Analysis is taking too long. Load the dataset again later.');
+      if (status === 'FAILED') throw new Error((await api.dataset(target)).errorMessage || 'Analysis failed.');
+      if (status !== 'COMPLETED') throw new Error( 'Analysis is taking too long. Load the dataset again later.');
       rememberDataset(target); setId(target); setInput(target); state.reload();
     } catch (e) { setProblem(e.message); }
     setBusy('');
@@ -179,8 +181,10 @@ export function Mules() {
   );
 }
 
+const MAX_LINKS = 600; // more than this makes the browser layout unusably slow
+
 export function Network() {
-  const d = useDataset();
+  const d = useDataset(true);
   const [params] = useSearchParams();
   const [picked, setPicked] = useState(params.get('account') || '');
   const [linkKey, setLinkKey] = useState('');
@@ -194,6 +198,16 @@ export function Network() {
   const selected = d.nodes.some((n) => n.id === picked) ? picked : '';
   const link = linkKey ? toLinks(d.edges).find((l) => l.key === linkKey) : null;
   const detail = useLoad(() => (selected ? api.account(d.id, selected) : Promise.resolve(null)), [d.id, selected]);
+
+  const focus = params.get('account');
+  const drawn = useMemo(() => {
+    const pairs = toLinks(d.edges);
+    if (pairs.length <= MAX_LINKS) return { nodes: d.nodes, edges: d.edges, cut: 0 };
+    const rank = (p) => (p.source === focus || p.target === focus ? Infinity : p.total);
+    const kept = pairs.sort((a, b) => rank(b) - rank(a)).slice(0, MAX_LINKS);
+    const ids = new Set(kept.flatMap((p) => [p.source, p.target]));
+    return { nodes: d.nodes.filter((n) => ids.has(n.id)), edges: kept.flatMap((p) => p.list), cut: pairs.length - MAX_LINKS };
+  }, [d.nodes, d.edges, focus]);
 
   const select = (id) => { setPicked(id); setLinkKey(''); setOpen(true); };
   const selectLink = (key) => { setLinkKey(key); setOpen(true); };
@@ -210,11 +224,12 @@ export function Network() {
     e.preventDefault();
     const q = find.trim().toLowerCase();
     if (!q) return;
-    const hit = d.nodes.find((n) => n.id.toLowerCase() === q) || d.nodes.find((n) => n.id.toLowerCase().includes(q));
+    const hit = drawn.nodes.find((n) => n.id.toLowerCase() === q) || drawn.nodes.find((n) => n.id.toLowerCase().includes(q));
     setMissing(hit ? '' : `No account matches “${find.trim()}”.`);
     if (hit && cy.current) { select(hit.id); cy.current.center(cy.current.getElementById(hit.id)); }
   };
   const info = detail.data?.accountId === selected ? detail.data : null;
+  const kind = info && KINDS[kindOf(info.riskLevel)];
   return (
     <div className="net">
       <section className="banner net-banner">
@@ -240,7 +255,7 @@ export function Network() {
 
       <div className={`net-body ${shown ? 'with-drawer' : ''}`}>
         <section className="card net-stage">
-          <NetworkMap cy={cy} nodes={d.nodes} edges={d.edges} selected={selected} linkKey={link ? linkKey : ''} onSelect={select} onLink={selectLink} onClear={close} risk={risk} links={links} labels={labels} />
+          <NetworkMap cy={cy} nodes={drawn.nodes} edges={drawn.edges} selected={selected} linkKey={link ? linkKey : ''} onSelect={select} onLink={selectLink} onClear={close} risk={risk} links={links} labels={labels} />
           {!d.nodes.length && <p className="net-empty">{d.busy || (d.loading ? 'Loading network…' : 'No accounts to show. Load or upload a dataset below.')}</p>}
           <ul className="legend">{Object.entries(KINDS).map(([k, v]) => <li key={k}><i style={{ background: v.color }} />{v.text}</li>)}</ul>
         </section>
@@ -253,12 +268,30 @@ export function Network() {
             <ul className="net-tx">{link.list.map((e) => <li key={e.id}><b>{money(e.amount)}</b><span>{e.id}{e.type ? `, ${e.type}` : ''}</span><span>{dateTime(e.timestamp)}</span></li>)}</ul>
             {selected && <button type="button" className="btn small" onClick={() => setLinkKey('')}>Back to account</button>}
           </> : info ? <>
-            <AccountInfo info={info} peers={statsFor(d, info.accountId).peers} />
+            <div className="net-id"><span><Landmark size={36} /></span><div><small>Account Reference</small><strong>{info.accountId}</strong></div></div>
+            <dl className="net-rows">{[
+              [Users, 'Account Holder', info.accountHolder || 'Not available'],
+              [Landmark, 'Bank / Provider', info.bankName || 'Not available'],
+              [Tag, 'Risk Score', <Score value={info.riskScore} level={info.riskLevel} />],
+              [AlertTriangle, 'Risk Category', kind.text],
+              [ArrowDownToLine, 'Total Incoming', money(info.totalIn)],
+              [ArrowUpFromLine, 'Total Outgoing', money(info.totalOut)],
+              [Share2, 'Connected Accounts', statsFor(d, info.accountId).peers],
+              [Flag, 'Suspicious Activity', info.reasons?.length ? <span className="net-yes">Yes</span> : 'No'],
+            ].map(([Icon, k, v]) => <div key={k}><dt><Icon size={17} />{k}</dt><dd>{v}</dd></div>)}</dl>
+            {!!info.reasons?.length && <ul className="reasons">{info.reasons.map((r) => <li key={r}>{r}</li>)}</ul>}
           </> : <p>{detail.error ? '' : 'Loading…'}</p>}
           <Msg error={!link && detail.error} />
         </aside>}
       </div>
       {d.bar}
+      {d.info?.status === 'FAILED' && <Msg error={`Risk scoring failed, so accounts are shown unscored. ${d.info.errorMessage || ''}`} />}
+      <Msg error={d.network?.warning} />
+      {drawn.cut > 0 && <p className="msg" role="status">Large dataset: showing the {MAX_LINKS} highest-value links. {drawn.cut} smaller links are not drawn.</p>}
+      {d.network?.summary && <Card title="NetworkX Analysis" icon={Share2}>
+        <Details items={[['Accounts', d.nodes.length], ['Transactions', d.edges.length], ['Observations', d.network.indicators.length]]} />
+        <ul className="reasons">{d.network.indicators.slice(0, 20).map((i, n) => <li key={n}>{i.explanation}</li>)}</ul>
+      </Card>}
     </div>
   );
 }

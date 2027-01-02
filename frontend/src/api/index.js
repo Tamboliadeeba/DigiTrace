@@ -33,7 +33,7 @@ export const api = {
   allAccounts: async (ds) => ({ accounts: (await Promise.all(['HIGH', 'MEDIUM', 'LOW'].map((r) => api.accounts(ds, r)))).flatMap((d) => d.accounts) }),
   account: (ds, acc) => request(`/datasets/${id(ds)}/accounts/${id(acc)}`),
   results: (ds) => request(`/datasets/${id(ds)}/results`),
-  graph: (ds) => request(`/datasets/${id(ds)}/graph`),
+  graph: (ds, analyse) => request(`/datasets/${id(ds)}/graph${analyse ? '?analyse=1' : ''}`),
 
   createCase: (body) => post('/cases', body),
   matchComplaint: (cid) => request(`/cases/match?complaintId=${id(cid)}`), // EXTRA
