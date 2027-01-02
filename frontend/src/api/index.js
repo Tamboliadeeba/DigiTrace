@@ -41,6 +41,7 @@ export const api = {
   caseById: (c) => request(`/cases/${id(c)}`),
   updateCase: (c, body) => patch(`/cases/${id(c)}`, body),
   reportPreview: (c) => request(`/cases/${id(c)}/report/preview`),
+  saveReport: (c, body) => patch(`/cases/${id(c)}/report`, body),
   casePdf: (c) => request(`/cases/${id(c)}/report`, { blob: true }),
 
   dashboard: () => request('/dashboard'),

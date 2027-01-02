@@ -4,6 +4,7 @@ import { findInvestigatorKey } from '../repositories/investigator.js';
 import { AppError } from '../utils/AppError.js';
 import { buildReport } from './report.js';
 import { renderReport } from './reportPdf.js';
+import { readReportEdit, REPORT_FIELDS } from '../validators/report.js';
 
 const notFound = () => new AppError(404, 'NOT_FOUND', 'Case not found.');
 
@@ -197,6 +198,39 @@ export async function updateCase(db, investigatorId, caseId, body = {}) {
 }
 
 export const caseReportPreview = async (db, caseId) => buildReport(db, await findCase(db, caseId));
+
+// Saves the investigator's own text. `version` stops one save from silently replacing another.
+export async function saveReport(db, investigatorId, caseId, body) {
+  const { version, changes } = readReportEdit(body);
+  const item = await findCase(db, caseId);
+  await inTransaction(db, investigatorId, async (client, investigatorKey) => {
+    await client.query('SELECT 1 FROM cases WHERE id = $1 FOR UPDATE', [item.id]);
+    const current = await buildReport(client, item);
+    const changed = REPORT_FIELDS.filter(([name]) => name in changes && changes[name] !== current.form[name]);
+    if (!changed.length) return;
+    if (version !== current.revision.version) {
+      throw new AppError(409, 'REPORT_CHANGED', 'This report was changed by someone else. Close this and open it again.');
+    }
+    const values = REPORT_FIELDS.map(([name]) => {
+      const value = name in changes ? changes[name]
+        : name in current.system && !current.revision.edited.includes(name) ? null : current.form[name];
+      // Empty or unchanged system text is stored as NULL, so the generated text is shown.
+      return name in current.system && (value === '' || value === current.system[name]) ? null : value;
+    });
+    const columns = REPORT_FIELDS.map(([, column]) => column);
+    await client.query(
+      `INSERT INTO case_reports (case_id, updated_by, ${columns.join(', ')})
+       VALUES ($1, $2, ${columns.map((_, i) => `$${i + 3}`).join(', ')})
+       ON CONFLICT (case_id) DO UPDATE SET updated_by = excluded.updated_by, version = case_reports.version + 1,
+         ${columns.map((column) => `${column} = excluded.${column}`).join(', ')}`,
+      [item.id, investigatorKey, ...values]);
+    await client.query(
+      `INSERT INTO audit_logs (actor_investigator_id, action, entity_type, entity_id, details)
+       VALUES ($1, 'REPORT_EDITED', 'case', $2, $3)`,
+      [investigatorKey, caseId, { fields: changed.map(([name]) => name) }]);
+  });
+  return buildReport(db, item);
+}
 
 // The PDF is made here, so a download does not depend on the Python service.
 export async function caseReport(db, investigatorId, caseId) {

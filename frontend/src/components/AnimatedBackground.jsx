@@ -2,6 +2,7 @@
 // so it keeps running while you move between pages.
 // Canvas only: no React state, so it never causes a re-render.
 import { memo, useEffect, useRef } from 'react';
+import './NetworkBackground.css';
 
 // Change these to tune the look.
 const CONFIG = {
@@ -269,7 +270,7 @@ function start(canvas) {
 function AnimatedBackground() {
   const ref = useRef(null);
   useEffect(() => start(ref.current), []);
-  return <canvas ref={ref} className="dt-bg" aria-hidden="true" />;
+  return <canvas ref={ref} className="network-bg" aria-hidden="true" />;
 }
 
 export default memo(AnimatedBackground);

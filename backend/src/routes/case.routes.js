@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { requireAuth, requireRole } from '../middleware/authMiddleware.js';
-import { caseDetails, caseReport, caseReportPreview, createCase, listCases, matchComplaint, updateCase } from '../services/cases.js';
+import { caseDetails, caseReport, caseReportPreview, createCase, listCases, matchComplaint, saveReport, updateCase } from '../services/cases.js';
 
 export function caseRoutes(config, db) {
   const router = Router();
@@ -13,6 +13,9 @@ export function caseRoutes(config, db) {
   router.patch('/:caseId', async (req, res) => { res.json(await updateCase(db, req.user.id, req.params.caseId, req.body)); });
   router.get('/:caseId/report/preview', async (req, res) => {
     res.set('Cache-Control', 'no-store').json(await caseReportPreview(db, req.params.caseId));
+  });
+  router.patch('/:caseId/report', async (req, res) => {
+    res.set('Cache-Control', 'no-store').json(await saveReport(db, req.user.id, req.params.caseId, req.body));
   });
   router.get('/:caseId/report', async (req, res) => {
     const pdf = await caseReport(db, req.user.id, req.params.caseId);

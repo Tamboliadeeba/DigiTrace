@@ -1,11 +1,10 @@
 // One place for what each colour means. Values are the backend's own status and level names.
 const GROUPS = {
-  darkred: ['CRITICAL'],
-  red: ['HIGH', 'FAILED', 'REJECTED', 'DISABLED'],
-  orange: ['MEDIUM'],
-  yellow: ['SUBMITTED', 'NEW'],
-  green: ['LOW', 'RESOLVED', 'CLOSED', 'COMPLETED', 'IN_PROGRESS', 'ACTIVE', 'Read', 'Uploaded'],
-  blue: ['UNDER_REVIEW', 'UNDER_INVESTIGATION', 'PROCESSING'],
+  red: ['CRITICAL', 'FAILED', 'REJECTED', 'DISABLED'],
+  orange: ['HIGH'],
+  yellow: ['MEDIUM', 'SUBMITTED', 'NEW'],
+  green: ['RESOLVED', 'CLOSED', 'COMPLETED', 'IN_PROGRESS', 'ACTIVE', 'Read', 'Uploaded'],
+  blue: ['LOW', 'UNDER_REVIEW', 'UNDER_INVESTIGATION', 'PROCESSING'],
   cyan: ['OPEN', 'INFO', 'ACKNOWLEDGED', 'UPLOADED'],
   muted: ['NOT_SCORED', 'DISMISSED'],
 };

@@ -1,5 +1,6 @@
 // The case report. The preview and the PDF are both made from this one object.
 import { findDatasetRow, listTransactions } from '../repositories/analysisViews.js';
+import { REPORT_FIELDS } from '../validators/report.js';
 
 export const DISCLAIMER = 'This report is generated using automated transaction analysis and investigation data. It indicates suspicious patterns and does not constitute proof of fraud.';
 const LIMIT = 6;
@@ -78,6 +79,33 @@ function findingsOf(account, analysed, transactionId) {
   ];
 }
 
+const lines = (text) => text.split('\n').map((line) => line.trim()).filter(Boolean);
+
+// Adds the investigator's saved text. Title, findings and reasons fall back to the system text.
+async function withEdits(db, caseKey, report) {
+  const saved = (await db.query(
+    `SELECT ${REPORT_FIELDS.map(([name, column]) => `r.${column} AS "${name}"`).join(', ')},
+            r.version, r.updated_at AS "updatedAt", i.investigator_id AS "updatedBy"
+     FROM case_reports r JOIN investigators i ON i.id = r.updated_by WHERE r.case_id = $1`, [caseKey])).rows[0];
+  const system = { title: 'Investigation Report', findings: report.findings.join('\n'), reasons: report.reasons.join('\n') };
+  const form = Object.fromEntries(REPORT_FIELDS.map(([name]) => [name, saved?.[name] ?? system[name] ?? '']));
+  return {
+    ...report,
+    title: form.title,
+    findings: lines(form.findings),
+    reasons: lines(form.reasons),
+    remarks: form.remarks,
+    recommendedAction: form.recommendedAction,
+    conclusion: form.conclusion,
+    form,
+    system,
+    revision: {
+      version: saved?.version ?? 0, updatedAt: saved?.updatedAt ?? null, updatedBy: saved?.updatedBy ?? null,
+      edited: Object.keys(system).filter((name) => saved?.[name] != null),
+    },
+  };
+}
+
 // `item` is the case row from services/cases.js.
 export async function buildReport(db, item) {
   const complaint = (await db.query(
@@ -121,7 +149,7 @@ export async function buildReport(db, item) {
   }
   const analysed = activity(item.accountReference ? transactions : [], item.accountReference, complaint.transactionId);
   const day = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
-  return {
+  return withEdits(db, item.id, {
     reportId: `RPT-${item.caseId}-${day.replaceAll('-', '')}`,
     generatedOn: day,
     caseId: item.caseId,
@@ -145,5 +173,5 @@ export async function buildReport(db, item) {
     history,
     evidence,
     disclaimer: DISCLAIMER,
-  };
+  });
 }

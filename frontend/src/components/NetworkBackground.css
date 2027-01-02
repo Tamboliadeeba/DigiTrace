@@ -5,6 +5,10 @@ canvas.network-bg { position: fixed; top: 0; left: 0; width: 100%; height: 100lv
   background: radial-gradient(circle at 18% 22%, #1769aa80, transparent 45%), radial-gradient(circle at 84% 72%, #1769aa70, transparent 45%),
     radial-gradient(ellipse at 50% 35%, #12407a, #0b2345 45%, #071b38 80%); }
 
+html { background: #071b38; }
+html body { background: transparent; }
+@media print { canvas.network-bg { display: none; } }
+
 /* Pages that painted a solid backdrop of their own. */
 #root .home { background: transparent; }
 #root .content:has(.inv-dash) { background: radial-gradient(ellipse at 88% 0, #1769aa44, transparent 45%), radial-gradient(ellipse at 0 75%, #27c5f51c, transparent 45%); }
