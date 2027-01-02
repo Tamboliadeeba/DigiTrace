@@ -309,10 +309,8 @@ html .card.net-panel.red { border: 1px solid #ff4d5e; background: linear-gradien
 .case-info .reasons li { break-inside: avoid; margin-bottom: 6px; padding-left: 8px; font-size: 13px; line-height: 1.4; }
 @media (max-width: 1100px) { .case-info { grid-template-columns: minmax(0, 1fr); } }
 
-/* Case details: full-width Money Trail, with the drawer beside it only after a selection */
-.trail-body { display: flex; align-items: flex-start; gap: 10px; }
-.trail-body > * { margin-top: 0 !important; }
-.trail-graph { flex: 1; min-width: 0; }
-.trail-body .net-panel { max-height: 640px; }
-@media (max-width: 800px) { .trail-body .net-panel { max-height: 50vh; } }
-.trail-graph .graph { height: 560px; }
+/* Case details: the Money Trail uses the Network Visualization layout */
+.case-page .trail > * + * { margin-top: 10px; }
+.trail-title { display: flex; align-items: center; gap: 8px; }
+.net-toolbar .btn.trail-all { width: auto; padding: 0 14px; }
+.case-page .trail .net-panel { padding: 16px; }

@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { requireAuth, requireRole } from '../middleware/authMiddleware.js';
-import { caseDetails, caseReport, caseReportPreview, createCase, datasetTransactions, listCases, matchComplaint, saveReport, updateCase } from '../services/cases.js';
+import { caseDetails, caseReport, caseReportPreview, createCase, listCases, matchComplaint, saveReport, updateCase } from '../services/cases.js';
 
 export function caseRoutes(config, db) {
   const router = Router();
@@ -9,7 +9,6 @@ export function caseRoutes(config, db) {
   router.post('/', async (req, res) => { res.status(201).json(await createCase(db, req.user.id, req.body)); });
   // Before /:caseId, so "match" is not read as a case ID.
   router.get('/match', async (req, res) => { res.json(await matchComplaint(db, req.query.complaintId)); });
-  router.get('/transactions', async (req, res) => { res.json(await datasetTransactions(db, req.query.datasetId, req.query.q)); });
   router.get('/:caseId', async (req, res) => { res.json(await caseDetails(db, req.params.caseId)); });
   router.patch('/:caseId', async (req, res) => { res.json(await updateCase(db, req.user.id, req.params.caseId, req.body)); });
   router.get('/:caseId/report/preview', async (req, res) => {

@@ -41,6 +41,7 @@ const STYLE = [
     'background-width': ['210%', '56%'], 'background-height': ['210%', '56%'], 'background-clip': ['none', 'node'],
     'background-image-containment': ['over', 'inside'], 'bounds-expansion': 40,
   } },
+  { selector: 'node.suspect', style: { shape: 'diamond', 'background-color': '#4a3a0a', 'border-color': '#fff', width: 92, height: 92 } },
   { selector: 'edge', style: {
     width: 1.8, 'curve-style': 'bezier', 'control-point-step-size': 46, 'line-color': '#27D3F5',
     'target-arrow-color': '#27D3F5', 'target-arrow-shape': 'triangle', 'arrow-scale': 1.2,
@@ -92,7 +93,7 @@ function follow(graph, before, now) {
   }
 }
 
-export default function NetworkMap({ cy, nodes, edges, selected, linkKey, onSelect, onLink, onClear, risk, links, labels }) {
+export default function NetworkMap({ cy, nodes, edges, suspect, selected, linkKey, onSelect, onLink, onClear, risk, links, labels }) {
   const box = useRef(null);
   const handlers = useRef({});
   handlers.current = { onSelect, onLink, onClear };
@@ -146,10 +147,11 @@ export default function NetworkMap({ cy, nodes, edges, selected, linkKey, onSele
     const g = cy.current;
     if (!g) return;
     g.batch(() => {
-      g.elements().removeClass('picked faded hidden nolabel amount');
+      g.elements().removeClass('picked suspect faded hidden nolabel amount');
       const node = !linkKey && selected ? g.getElementById(selected) : g.collection();
       const link = linkKey ? g.getElementById(`link|${linkKey}`) : g.collection();
       node.addClass('picked');
+      if (suspect) g.getElementById(suspect).addClass('suspect');
       link.addClass('picked');
       if (links === 'none') g.edges().addClass('hidden');
       if (links === 'high') g.edges().not('.high').addClass('hidden');
@@ -166,7 +168,7 @@ export default function NetworkMap({ cy, nodes, edges, selected, linkKey, onSele
       g.edges().data('pinned', false);
       pinned.data('pinned', true).addClass('amount');
     });
-  }, [key, selected, linkKey, risk, links, labels]);
+  }, [key, selected, suspect, linkKey, risk, links, labels]);
 
   return <div ref={box} className="net-canvas" role="img" aria-label="Network of accounts and the money moved between them" />;
 }
