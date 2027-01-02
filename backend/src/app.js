@@ -13,7 +13,7 @@ export function createApp(config, { db, routes = apiRoutes(config, db) } = {}) {
   app.use(helmet());
   app.use(cors({
     origin: config.frontendOrigins,
-    methods: ['GET', 'POST', 'PATCH', 'DELETE'],
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
     allowedHeaders: ['Content-Type', 'Authorization'],
   }));
   if (config.nodeEnv === 'development') app.use(morgan('dev'));

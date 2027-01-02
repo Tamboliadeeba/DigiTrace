@@ -238,7 +238,7 @@ async function route(method, p, query, data, token) {
   if (root === 'dashboard') {
     return json(200, boss
       ? { openCases: db.cases.filter((x) => x.status === 'OPEN').length, newComplaints: db.complaints.filter((x) => x.status === 'SUBMITTED').length, highRiskAccounts: Object.values(db.datasets).flatMap((d) => d.accounts).filter((x) => x.riskLevel === 'HIGH').length }
-      : { totalComplaints: mine.length, open: mine.filter((x) => ['SUBMITTED', 'UNDER_REVIEW'].includes(x.status)).length, resolved: mine.filter((x) => x.status === 'RESOLVED').length });
+      : { totalComplaints: mine.length, open: mine.filter((x) => ['SUBMITTED', 'UNDER_REVIEW'].includes(x.status)).length, resolved: mine.filter((x) => x.status === 'RESOLVED').length, submitted: mine.filter((x) => x.status === 'SUBMITTED').length, underReview: mine.filter((x) => x.status === 'UNDER_REVIEW').length, rejected: mine.filter((x) => x.status === 'REJECTED').length });
   }
   if (root === 'notifications') {
     if (!a) return json(200, { notifications: db.notifications.filter((n) => n.to === inbox) });

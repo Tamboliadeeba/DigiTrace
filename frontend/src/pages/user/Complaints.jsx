@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { AlertTriangle, CheckCircle2, Clock, CloudUpload, FilePlus2, FileText, List, Plus, Send, Trash2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Clock, CloudUpload, FilePlus2, FileText, List, Plus, Send, Trash2, XCircle } from 'lucide-react';
 import { api } from '../../api/index.js';
 import { useLoad } from '../../hooks.js';
 import { Badge, Banner, Card, Details, Field, Modal, Msg, Select, Stats, Table } from '../../components/ui.jsx';
@@ -162,7 +162,7 @@ export function MyComplaints() {
       <Banner icon={List} title="My" accent="Complaints" text="View and track the status of all your submitted complaints.">
         <Link className="btn primary" to="/user/submit"><Plus size={16} />Submit New Complaint</Link>
       </Banner>
-      <Stats items={[[FileText, data && all.length, 'Total Complaints'], [Clock, count('UNDER_REVIEW'), 'Under Review'], [CheckCircle2, count('RESOLVED'), 'Resolved'], [AlertTriangle, count('SUBMITTED'), 'Pending', true]]} />
+      <Stats items={[[FileText, data && all.length, 'Total Complaints'], [Clock, count('UNDER_REVIEW'), 'Under Review'], [CheckCircle2, count('RESOLVED'), 'Resolved'], [AlertTriangle, count('SUBMITTED'), 'Pending', true], [XCircle, count('REJECTED'), 'Rejected']]} />
       <div className="filters">
         <input aria-label="Search complaints" placeholder="Search by ID, title or category…" value={q} onChange={(e) => search(e.target.value)} />
         <Select aria-label="Status" value={status} onChange={setStatus} options={[['', 'All Status'], ['SUBMITTED', 'Submitted'], ['UNDER_REVIEW', 'Under Review'], ['RESOLVED', 'Resolved'], ['REJECTED', 'Rejected']]} />

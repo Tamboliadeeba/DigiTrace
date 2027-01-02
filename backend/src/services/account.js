@@ -31,7 +31,10 @@ export async function dashboard(db, user) {
   return (await db.query(
     `SELECT count(*)::int AS "totalComplaints",
             (count(*) FILTER (WHERE status IN ('SUBMITTED', 'UNDER_REVIEW')))::int AS open,
-            (count(*) FILTER (WHERE status = 'RESOLVED'))::int AS resolved
+            (count(*) FILTER (WHERE status = 'SUBMITTED'))::int AS submitted,
+            (count(*) FILTER (WHERE status = 'UNDER_REVIEW'))::int AS "underReview",
+            (count(*) FILTER (WHERE status = 'RESOLVED'))::int AS resolved,
+            (count(*) FILTER (WHERE status = 'REJECTED'))::int AS rejected
      FROM complaints WHERE user_id = $1`, [id])).rows[0];
 }
 
