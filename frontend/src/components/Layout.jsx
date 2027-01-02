@@ -4,6 +4,7 @@ import { Activity, ShieldAlert, Bell, ChevronDown, CloudUpload, FilePlus2, FileT
 import { api } from '../api/index.js';
 import { USE_MOCK } from '../api/client.js';
 import { getSession, clearSession } from '../session.js';
+import { setDatePrefs } from '../format.js';
 import logo from '../assets/logo.png';
 
 const NAV = {
@@ -12,7 +13,7 @@ const NAV = {
 };
 // Opened from the investigator's name in the top bar, not from the sidebar.
 const MENU = [['rules', 'Fraud Rules'], ['model', 'Model Monitoring'], ['profile', 'Profile'], ['settings', 'Settings']];
-const TITLES = { dashboard: null, submit: 'Submit a Complaint', complaints: null, profile: null };
+const TITLES = { dashboard: null, submit: 'Submit a Complaint', complaints: null, profile: null, notifications: 'Notifications' };
 
 const Notes = createContext(null);
 export const useNotes = () => useContext(Notes);
@@ -20,11 +21,17 @@ export const useNotes = () => useContext(Notes);
 export default function Layout({ role }) {
   const session = getSession();
   const navigate = useNavigate();
-  const section = useLocation().pathname.split('/')[2];
+  const { pathname, search: address } = useLocation();
+  const section = pathname.split('/')[2];
   const [open, setOpen] = useState(() => window.innerWidth > 1000);
   const [menu, setMenu] = useState(false);
   const [query, setQuery] = useState('');
   const [items, setItems] = useState([]);
+  const [ready, setReady] = useState(role === 'user');
+  useEffect(() => {
+    if (role === 'user') { setDatePrefs(); setReady(true); return; }
+    api.settings().then(setDatePrefs, () => setDatePrefs()).finally(() => setReady(true));
+  }, [role]);
   const [online, setOnline] = useState(navigator.onLine);
 
   const load = useCallback(() => api.notifications().then((d) => setItems(d.notifications), () => {}), []);
@@ -36,6 +43,9 @@ export default function Layout({ role }) {
     window.addEventListener('offline', update);
     return () => { window.removeEventListener('online', update); window.removeEventListener('offline', update); };
   }, []);
+
+  // Keeps the search box in step with the address, for example after "Clear filters".
+  useEffect(() => { setQuery(new URLSearchParams(address).get('q') || ''); }, [address]);
 
   const unread = items.filter((n) => !n.read).length;
   const markRead = async (ids) => { await Promise.all(ids.map((i) => api.markRead(i))); await load(); };
@@ -95,7 +105,7 @@ export default function Layout({ role }) {
           </header>
           <main className="content">
             {section !== 'dashboard' && <p className="crumbs"><Link to={`/${role}/dashboard`}><Home size={14} />Dashboard</Link> › <span>{current}</span></p>}
-            <Outlet />
+            {ready && <Outlet />}
           </main>
           <footer className="foot"><strong>Digi<b>Trace</b></strong><span>{role === 'user' ? 'Together for a safer, more transparent financial ecosystem.' : 'Uncover. Investigate. Prevent.'}</span></footer>
         </div>

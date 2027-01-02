@@ -51,5 +51,18 @@ describe('investigator evidence download', { skip: !url && 'TEST_DATABASE_URL is
     assert.equal(await res.text(), '%PDF-test');
     assert.equal((await get('user')).status, 403);
     assert.equal((await get('investigator', 'NOPE')).status, 404);
+
+    // The first download kept a copy, so a wiped disk no longer matters.
+    await rm(join(dir, key));
+    const again = await get('investigator');
+    assert.equal(again.headers.get('content-type'), 'application/pdf');
+    assert.match(again.headers.get('content-disposition'), /proof\.pdf/);
+    assert.equal(await again.text(), '%PDF-test');
+
+    // With no copy anywhere, the message says what to do.
+    await db.query('UPDATE evidence SET content = NULL');
+    const lost = await get('investigator');
+    assert.equal(lost.status, 404);
+    assert.match((await lost.json()).error, /upload it again/);
   });
 });

@@ -62,7 +62,11 @@ export async function requestAnalysis({ analysisUrl, analysisSecret, analysisTim
   if (status === 401) throw new AnalysisError('The analysis service rejected the internal secret.');
   if (status === 400) throw new AnalysisError('The analysis service rejected the transaction data.');
   if (status === 413) throw new AnalysisError('The dataset is too large for the analysis service.');
-  if (status !== 200) throw new AnalysisError('The analysis service failed.');
+  if (status !== 200) {
+    // Logged for the operator only; the investigator sees the short message.
+    console.error(`Analysis service answered HTTP ${status} at ${analysisUrl}: ${text.slice(0, 300)}`);
+    throw new AnalysisError('The analysis service failed.');
+  }
   let result;
   try { result = JSON.parse(text); } catch { throw invalid(); }
   return check(result, datasetId, transactions);

@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { AppError } from '../utils/AppError.js';
 import { KEY } from '../storage/localStorage.js';
@@ -19,10 +20,21 @@ export const review = (db) => async (req, res) => {
 export const evidenceFile = (config, db) => async (req, res) => {
   const { complaintId, evidenceId } = req.params;
   const file = (await db.query(
-    `SELECT e.storage_key AS key, e.original_name AS name FROM evidence e JOIN complaints c ON c.id = e.complaint_id
+    `SELECT e.id, e.storage_key AS key, e.original_name AS name, e.mime_type AS mime, e.content
+     FROM evidence e JOIN complaints c ON c.id = e.complaint_id
      WHERE c.complaint_id = $1 AND e.evidence_id = $2 AND e.deleted_at IS NULL`, [complaintId, evidenceId])).rows[0];
-  if (!file || !KEY.test(file.key)) throw new AppError(404, 'NOT_FOUND', 'Evidence not found.');
-  res.set('Cache-Control', 'no-store');
-  await new Promise((resolve, reject) => res.download(join(config.evidenceDir, file.key), file.name,
-    (err) => (err ? reject(new AppError(404, 'NOT_FOUND', 'The evidence file is missing.')) : resolve())));
+  if (!file) throw new AppError(404, 'NOT_FOUND', 'Evidence not found.');
+  let { content } = file;
+  if (!content) {
+    // Uploaded before files were kept in the database: read the disk once and keep a copy.
+    content = KEY.test(file.key) && await readFile(join(config.evidenceDir, file.key)).catch((err) => {
+      if (err.code === 'ENOENT') return null;
+      throw err;
+    });
+    if (!content) {
+      throw new AppError(404, 'FILE_LOST', 'This file is no longer on the server. Ask the complainant to upload it again.');
+    }
+    await db.query('UPDATE evidence SET content = $2 WHERE id = $1 AND deleted_at IS NULL', [file.id, content]);
+  }
+  res.set('Cache-Control', 'no-store').attachment(file.name).type(file.mime).send(content);
 };

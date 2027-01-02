@@ -207,7 +207,11 @@ async function route(method, p, query, data, token) {
     return json(200, { ...x, totalIn: sum('target'), totalOut: sum('source') });
   }
   if (root === 'cases') {
-    if (!a && method === 'GET') return json(200, { cases: db.cases });
+    if (!a && method === 'GET') {
+      const cases = db.cases.map((k) => ({ ...k, riskLevel: k.riskScore == null ? null : k.riskScore >= 70 ? 'HIGH' : k.riskScore >= 40 ? 'MEDIUM' : 'LOW' }));
+      const count = (test) => cases.filter(test).length;
+      return json(200, { cases, stats: { total: cases.length, active: count((k) => k.status === 'OPEN'), highRiskOpen: count((k) => k.status === 'OPEN' && k.riskLevel === 'HIGH'), resolved: count((k) => k.status === 'CLOSED') } });
+    }
     if (!a) {
       const complaint = db.complaints.find((x) => x.complaintId === data.complaintId);
       const d = db.datasets[data.datasetId];

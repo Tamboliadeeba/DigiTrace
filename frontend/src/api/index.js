@@ -49,6 +49,9 @@ export const api = {
 
   profile: () => request('/me'), // EXTRA
   saveProfile: (body) => patch('/me', body), // EXTRA
+  settings: () => request('/me/settings'),
+  saveSettings: (body) => request('/me/settings', { method: 'PUT', body }),
+  resetSettings: () => request('/me/settings', { method: 'DELETE' }),
   changePassword: (body) => post('/me/password', body), // EXTRA
   support: (body) => post('/support', body), // EXTRA
 };

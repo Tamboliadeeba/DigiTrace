@@ -5,7 +5,7 @@ import { useLoad } from '../../hooks.js';
 import { Badge, Banner, Card, Details, Field, Msg, Select, Stats, Table } from '../../components/ui.jsx';
 import { PasswordButton } from '../../components/Password.jsx';
 import { latestDataset } from '../../dataset.js';
-import { csv, date, dateTime, save } from '../../format.js';
+import { setDatePrefs, csv, date, dateTime, save } from '../../format.js';
 
 export function InvestigatorProfile() {
   const me = useLoad(api.profile);
@@ -43,31 +43,22 @@ export function InvestigatorProfile() {
   );
 }
 
-const PREFS = 'digitrace.preferences';
-const DEFAULTS = { timezone: 'India Standard Time', dateFormat: 'DD MMM YYYY', language: 'English', highRisk: true, suspicious: true, assignments: true, updates: true, reports: true, system: true };
-const readPrefs = () => { try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(PREFS)) }; } catch { return DEFAULTS; } };
-
 export function Settings() {
   const me = useLoad(api.profile);
-  const [prefs, setPrefs] = useState(readPrefs);
-  const [name, setName] = useState('');
+  const [prefs, setPrefs] = useState(null);
   const [msg, setMsg] = useState({});
-  useEffect(() => { if (me.data) setName(me.data.name); }, [me.data]);
-  async function saveAll() {
-    try { await api.saveProfile({ name }); localStorage.setItem(PREFS, JSON.stringify(prefs)); setMsg({ ok: 'Settings saved.' }); }
-    catch (e) { setMsg({ error: e.message }); }
-  }
+  const apply = (call, ok) => call.then((p) => { setPrefs(p); setDatePrefs(p); setMsg({ ok }); }, (e) => setMsg({ error: e.message }));
+  useEffect(() => { apply(api.settings()); }, []);
+  if (!prefs) return <Msg {...msg} />;
   const choose = (k, text, options) => <Field label={text}><Select value={prefs[k]} onChange={(v) => setPrefs({ ...prefs, [k]: v })} options={options} /></Field>;
   return (
     <>
       <Banner icon={Cog} title="Settings" text="Manage your investigator account preferences and security." />
       <div className="grid two">
-        <Card title="Account Preferences" icon={User}>
+        <Card title="Application Preferences" icon={Clock}>
           <div className="stack">
-            <Field label="Display Name"><input value={name} onChange={(e) => setName(e.target.value)} /></Field>
-            <Field label="Official Email"><input value={me.data?.email || ''} disabled /></Field>
-            {choose('timezone', 'Time Zone', ['India Standard Time'])}
-            {choose('dateFormat', 'Date Format', ['DD MMM YYYY'])}
+            {choose('timezone', 'Time Zone', ['India Standard Time', 'UTC'])}
+            {choose('dateFormat', 'Date Format', ['DD MMM YYYY', 'DD/MM/YYYY', 'YYYY-MM-DD'])}
             {choose('language', 'Language Preference', ['English'])}
           </div>
         </Card>
@@ -75,18 +66,17 @@ export function Settings() {
           <p>Password</p><PasswordButton />
           <p className="hint">Two-factor login and session management need backend support, so they are not switched on.</p>
         </Card>
-        <Card title="Notification Settings" icon={Bell}>
-          {[['highRisk', 'High-Risk Account Alerts'], ['suspicious', 'Suspicious Transaction Alerts'], ['assignments', 'New Case Assignments'], ['updates', 'Investigation Updates'], ['reports', 'Report Generation Updates'], ['system', 'System Notifications']].map(([k, t]) => (
+        <Card title="Notification Preferences" icon={Bell}>
+          {[['highRisk', 'High-Risk Account Alerts'], ['suspicious', 'Suspicious Transaction Alerts'], ['assignments', 'New Case Assignments'], ['reports', 'Report Generation Updates'], ['system', 'System Notifications']].map(([k, t]) => (
             <label key={k} className="toggle">{t}<input type="checkbox" role="switch" checked={prefs[k]} onChange={(e) => setPrefs({ ...prefs, [k]: e.target.checked })} /></label>
           ))}
-          <p className="hint">Saved on this device. Your backend must apply them to filter alerts.</p>
         </Card>
         <Card title="Privacy & Access Control" icon={Lock}><Details items={[['Account', me.data && `${me.data.name} · ${me.data.investigatorId}`], ['Data privacy', 'Protected as per DigiTrace policy']]} /></Card>
       </div>
       <Msg {...msg} /><Msg error={me.error} />
       <div className="buttons end">
-        <button className="btn primary" onClick={saveAll}>Save All Changes</button>
-        <button className="btn" onClick={() => { setPrefs(DEFAULTS); localStorage.removeItem(PREFS); setMsg({ ok: 'Preferences reset.' }); }}>Reset Preferences</button>
+        <button className="btn primary" onClick={() => apply(api.saveSettings(prefs), 'Settings saved.')}>Save All Changes</button>
+        <button className="btn" onClick={() => apply(api.resetSettings(), 'Preferences reset.')}>Reset Preferences</button>
       </div>
     </>
   );

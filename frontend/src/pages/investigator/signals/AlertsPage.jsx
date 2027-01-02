@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Bell, CheckCircle2, Search, ShieldAlert, Sparkles, TriangleAlert } from 'lucide-react';
+import { CheckCircle2, Search, ShieldAlert, Sparkles, TriangleAlert } from 'lucide-react';
 import { Banner, Card, Details, Modal, Msg, Select, Stats, Table } from '../../../components/ui.jsx';
 import { useLoad } from '../../../hooks.js';
 import { dateTime, label } from '../../../format.js';
@@ -9,8 +9,7 @@ const STATUSES = ['NEW', 'ACKNOWLEDGED', 'UNDER_INVESTIGATION', 'RESOLVED', 'DIS
 const SEVERITIES = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'];
 const CATEGORIES = [
   ['HIGH_RISK_ACCOUNT', 'High-risk account'], ['SUSPICIOUS_TRANSACTION', 'Suspicious transaction'],
-  ['SUSPICIOUS_NETWORK', 'Suspicious network'], ['ANALYSIS_COMPLETED', 'Analysis completed'],
-  ['ANALYSIS_FAILED', 'Analysis failed'], ['ANALYSIS_ISSUE', 'Analysis data issue'],
+  ['SUSPICIOUS_NETWORK', 'Suspicious network'],
 ];
 const NEXT = {
   NEW: ['ACKNOWLEDGED', 'UNDER_INVESTIGATION', 'RESOLVED', 'DISMISSED'],
@@ -56,12 +55,12 @@ export default function AlertsPage({ api }) {
 
   return (
     <>
-      <Banner icon={Bell} title="Investigation" accent="Alerts" text="Alerts are signals for review, not proof of fraud.">
+      <Banner icon={ShieldAlert} title="Investigation" accent="Alerts" text="Alerts are signals for review, not proof of fraud.">
         <button className="btn" onClick={refresh}>Refresh</button>
       </Banner>
       <Msg error={stats.error && `Summary could not be loaded. ${stats.error}`} />
       <Stats items={[
-        [Bell, count('byStatus', ...STATUSES), 'Total Alerts'],
+        [ShieldAlert, count('byStatus', ...STATUSES), 'Total Alerts'],
         [Sparkles, count('byStatus', 'NEW'), 'New Alerts'],
         [Search, count('byStatus', 'UNDER_INVESTIGATION'), 'Under Investigation'],
         [CheckCircle2, count('byStatus', 'RESOLVED'), 'Resolved Alerts'],

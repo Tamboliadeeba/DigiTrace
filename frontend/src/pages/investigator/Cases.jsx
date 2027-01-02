@@ -1,69 +1,131 @@
-import { useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { CheckCircle2, FileText, Folder, Plus, Search, Share2 } from 'lucide-react';
 import { api } from '../../api/index.js';
 import { useLoad } from '../../hooks.js';
 import { Badge, Banner, Card, Details, Field, Modal, Msg, Score, Select, Stats, Table } from '../../components/ui.jsx';
 import { latestDataset } from '../../dataset.js';
-import { date, dateTime, label, money, save } from '../../format.js';
+import { date, dateTime, label, money } from '../../format.js';
+import { PdfButton } from '../../components/PdfButton.jsx';
 import { paymentItems } from '../../complaint.js';
 import NetworkGraph from './NetworkGraph.jsx';
 
-const levelOf = (s) => (s == null ? '' : s >= 70 ? 'HIGH' : s >= 40 ? 'MEDIUM' : 'LOW');
-const Level = ({ score }) => (score == null ? <Badge value="NOT_SCORED" text="NOT SCORED" /> : <Badge value={levelOf(score)} text={levelOf(score)} />);
+// The level is the one stored with the analysis result, sent by the backend.
+const Level = ({ level }) => (level ? <Badge value={level} text={level} /> : <Badge value="NOT_SCORED" text="NOT SCORED" />);
+// The day in the viewer's time zone (YYYY-MM-DD), the same day the table shows.
+const localDay = (value) => new Date(value).toLocaleDateString('en-CA');
 const CHANGE = { CASE_CLOSED: ['OPEN', 'CLOSED'], CASE_REOPENED: ['CLOSED', 'OPEN'] };
 
-export function Cases() {
-  const [params] = useSearchParams();
+// Also used by the Dashboard, which passes the complaint being reviewed.
+// Without onCreated, a new case opens straight away.
+export function CreateCaseForm({ complaintId, onCreated }) {
   const navigate = useNavigate();
-  const list = useLoad(() => api.cases().then((d) => d.cases));
-  const blank = { q: params.get('q') || '', status: '', risk: '', from: '' };
-  const [f, setF] = useState(blank);
-  const set = (k) => (v) => setF((x) => ({ ...x, [k]: v?.target ? v.target.value : v }));
-  const [creating, setCreating] = useState(false);
   const [error, setError] = useState('');
-  const queue = useLoad(() => (creating ? api.reviewQueue() : Promise.resolve(null)), [creating]);
-  const all = list.data || [];
-  const term = f.q.trim().toLowerCase();
-  const rows = all.filter((c) => (!term || `${c.caseId} ${c.accountReference || ''} ${c.complaintId}`.toLowerCase().includes(term))
-    && (!f.status || c.status === f.status) && (!f.risk || levelOf(c.riskScore) === f.risk) && (!f.from || c.createdAt?.slice(0, 10) >= f.from));
-  const n = (test) => (list.data ? all.filter(test).length : null);
-  const open = (id) => navigate(`/investigator/cases/${id}`);
+  const [busy, setBusy] = useState(false);
+  const [manual, setManual] = useState(null); // accounts to choose from when the transaction is missing
+  const queue = useLoad(() => (complaintId ? Promise.resolve(null) : api.reviewQueue()), [complaintId]);
+  const complaints = queue.data?.complaints || [];
 
   async function create(e) {
     e.preventDefault();
-    try { const made = await api.createCase(Object.fromEntries(new FormData(e.target))); open(made.caseId); }
-    catch (err) { setError(err.message); }
+    const body = Object.fromEntries(new FormData(e.target));
+    body.datasetId = body.datasetId.trim().toUpperCase();
+    if (!body.datasetId) return setError('Enter the dataset ID.');
+    setError('');
+    setBusy(true);
+    try {
+      const made = await api.createCase(body);
+      if (onCreated) onCreated(made.caseId);
+      else navigate(`/investigator/cases/${made.caseId}`);
+    } catch (err) {
+      setError(err.message);
+      if (err.status === 422) {
+        try { setManual((await api.results(body.datasetId)).accounts); }
+        catch (failed) { setError(`Analysed accounts could not be loaded. ${failed.message}`); }
+      }
+    }
+    setBusy(false);
+  }
+
+  return (
+    <form className="stack" onSubmit={create} onChange={(e) => { if (e.target.name !== 'accountReference') setManual(null); }}>
+      {complaintId ? <input type="hidden" name="complaintId" value={complaintId} />
+        : <Field label="Complaint"><select name="complaintId" required><option value="">{queue.loading ? 'Loading complaints…' : complaints.length ? 'Choose a complaint' : 'No complaints available'}</option>{complaints.map((c) => <option key={c.complaintId} value={c.complaintId}>{c.complaintId} – {c.userName}</option>)}</select></Field>}
+      <Field label="Dataset ID"><input name="datasetId" required defaultValue={latestDataset() === 'latest' ? '' : latestDataset()} placeholder="e.g. DS001" /></Field>
+      {manual && <Field label="Suspect account (manual selection)"><select name="accountReference" required><option value="">Choose an account</option>{manual.map((a) => <option key={a.accountId} value={a.accountId}>{a.accountId}{a.riskScore != null && ` (score ${a.riskScore})`}</option>)}</select></Field>}
+      <Msg error={error || queue.error} />
+      <button className="btn primary" disabled={busy}>{busy ? 'Creating…' : 'Create Case'}</button>
+    </form>
+  );
+}
+
+const NO_FILTERS = { q: '', status: '', risk: '', from: '', to: '' };
+
+export function Cases() {
+  const [params, setParams] = useSearchParams();
+  const { key: visit } = useLocation();
+  const navigate = useNavigate();
+  const list = useLoad(() => api.cases());
+  const [f, setF] = useState(() => ({ ...NO_FILTERS, q: params.get('q') || '' }));
+  const set = (k) => (v) => setF((x) => ({ ...x, [k]: v?.target ? v.target.value : v }));
+  const [creating, setCreating] = useState(false);
+  const [created, setCreated] = useState('');
+
+  // The top bar search changes the address while this page is already open.
+  useEffect(() => { setF((x) => ({ ...x, q: params.get('q') || '' })); }, [visit]);
+
+  const all = list.data?.cases || [];
+  const stats = list.data?.stats;
+  const term = f.q.trim().toLowerCase();
+  const badRange = Boolean(f.from && f.to && f.from > f.to);
+  const rows = all.filter((c) => (!term || `${c.caseId} ${c.accountReference || ''} ${c.complaintId}`.toLowerCase().includes(term))
+    && (!f.status || c.status === f.status) && (!f.risk || c.riskLevel === f.risk)
+    && (badRange || ((!f.from || localDay(c.createdAt) >= f.from) && (!f.to || localDay(c.createdAt) <= f.to))));
+  const open = (id) => navigate(`/investigator/cases/${id}`);
+
+  function clear() {
+    setF(NO_FILTERS);
+    if (params.has('q')) {
+      const rest = new URLSearchParams(params);
+      rest.delete('q');
+      setParams(rest, { replace: true });
+    }
+  }
+
+  function done(caseId) {
+    setCreating(false);
+    setCreated(caseId);
+    clear(); // so the new case is not hidden by an old filter
+    list.reload();
   }
 
   return (
     <>
       <Banner icon={Folder} title="Investigation" accent="Cases" text="Manage, monitor and investigate suspicious financial activities.">
-        <button className="btn primary" onClick={() => { setError(''); setCreating(true); }}><Plus size={16} />Create New Case</button>
+        <button className="btn primary" onClick={() => { setCreated(''); setCreating(true); }}><Plus size={16} />Create New Case</button>
       </Banner>
-      <Stats items={[[FileText, n(() => true), 'Total Cases'], [Folder, n((c) => c.status === 'OPEN'), 'Active Cases'], [Search, n((c) => c.status === 'OPEN' && c.riskScore >= 70), 'High-Risk Open'], [CheckCircle2, n((c) => c.status === 'CLOSED'), 'Resolved Cases', true]]} />
+      {created && <p className="msg ok" role="status">Case {created} was created. <Link to={`/investigator/cases/${created}`}>Open it</Link></p>}
+      <Stats items={[[FileText, stats?.total, 'Total Cases', 'cyan'], [Folder, stats?.active, 'Active Cases', 'violet'],
+        [Search, stats?.highRiskOpen, 'High-Risk Open', 'red'], [CheckCircle2, stats?.resolved, 'Resolved Cases', 'green']]} />
       <div className="filters">
         <input aria-label="Search cases" placeholder="Search by Case ID or Account…" value={f.q} onChange={set('q')} />
         <Select aria-label="Case status" value={f.status} onChange={set('status')} options={[['', 'Case Status'], ['OPEN', 'Open'], ['CLOSED', 'Closed']]} />
         <Select aria-label="Risk level" value={f.risk} onChange={set('risk')} options={[['', 'Risk Level'], ['HIGH', 'High'], ['MEDIUM', 'Medium'], ['LOW', 'Low']]} />
-        <label>From <input type="date" value={f.from} onChange={set('from')} /></label>
-        <button className="btn" onClick={() => setF({ q: '', status: '', risk: '', from: '' })}>Clear filters</button>
+        <label>From <input type="date" value={f.from} max={f.to || undefined} onChange={set('from')} /></label>
+        <label>To <input type="date" value={f.to} min={f.from || undefined} onChange={set('to')} /></label>
+        <button className="btn" onClick={clear}>Clear filters</button>
       </div>
-      <Msg error={list.error} />
-      <Card title="All Investigation Cases" icon={FileText}>
+      <Msg error={badRange && 'The From date is after the To date, so dates are not being filtered.'} />
+      {list.error && <div className="load-error"><Msg error={list.error} /><button className="btn small" onClick={list.reload}>Try again</button></div>}
+      <Card title="All Investigation Cases" icon={FileText} action={list.data && <span className="hint">Showing {rows.length} of {all.length}</span>}>
         <Table head={['Case ID', 'Suspect Account', 'Fraud Category', 'Risk Score', 'Risk Level', 'Case Status', 'Created Date', 'Action']} onRow={open}
-          empty={list.loading ? 'Loading…' : all.length ? 'No cases match these filters.' : 'No cases yet.'}
-          rows={rows.map((c) => [c.caseId, c.caseId, c.accountReference || '—', c.fraudCategory || '—', <Score value={c.riskScore} />, <Level score={c.riskScore} />, <Badge value={c.status} />, date(c.createdAt),
-            <button className="btn small">View Details</button>])} />
+          empty={list.loading ? 'Loading…' : list.error ? 'Cases could not be loaded.' : all.length ? 'No cases match these filters.' : 'No cases yet.'}
+          rows={rows.map((c) => [c.caseId, c.caseId, c.accountReference ? `${c.accountReference}${c.suspectSource === 'MANUAL' ? ' (manual)' : ''}` : '—', c.fraudCategory || '—', <Score value={c.riskScore} level={c.riskLevel} />, <Level level={c.riskLevel} />, <Badge value={c.status} />, date(c.createdAt),
+            <button className="btn small" aria-label={`View details of ${c.caseId}`}>View Details</button>])} />
       </Card>
       {creating && (
         <Modal title="Create New Case" onClose={() => setCreating(false)}>
-          <form className="stack" onSubmit={create}>
-            <Field label="Complaint"><select name="complaintId" required><option value="">Choose a complaint</option>{(queue.data?.complaints || []).map((c) => <option key={c.complaintId} value={c.complaintId}>{c.complaintId} – {c.userName}</option>)}</select></Field>
-            <Field label="Dataset ID"><input name="datasetId" required defaultValue={latestDataset() === 'latest' ? '' : latestDataset()} placeholder="e.g. DS001" /></Field>
-            <Msg error={error || queue.error} />
-            <button className="btn primary">Create Case</button>
-          </form>
+          <CreateCaseForm onCreated={done} />
         </Modal>
       )}
     </>
@@ -97,10 +159,6 @@ function MoneyTrail({ datasetId, suspect }) {
   const info = account.data?.accountId === picked.account ? account.data : null;
   return (
     <>
-      <Card title="Transaction Summary">
-        <Details items={[['Transactions', own.length], ['Money received', total(inn)], ['Money sent', total(out)],
-          ['Senders', new Set(inn.map((e) => e.source)).size], ['Receivers', new Set(out.map((e) => e.target)).size]]} />
-      </Card>
       <div className="grid three-one">
         <Card title="Money Trail" icon={Share2} action={<button className="btn small" onClick={() => setWhole(!whole)}>{whole ? 'Show near suspect' : 'Show all accounts'}</button>}>
           <p className="hint">The diamond is the suspect account. Arrows point the way money moved. Select an account or arrow for details.</p>
@@ -116,6 +174,10 @@ function MoneyTrail({ datasetId, suspect }) {
       <Card title="Transfers In Time Order">
         <Table head={['Date & Time', 'From', 'To', 'Amount', 'Reference']} selected={picked.edge} onRow={(id) => setPicked({ edge: id })} empty="No transfers for this account."
           rows={edges.map((e) => [e.id, dateTime(e.timestamp), e.source, e.target, money(e.amount), e.id])} />
+      </Card>
+      <Card title="Transaction Summary" className="summary-card">
+        <Details items={[['Transactions', own.length], ['Money received', total(inn)], ['Money sent', total(out)],
+          ['Senders', new Set(inn.map((e) => e.source)).size], ['Receivers', new Set(out.map((e) => e.target)).size]]} />
       </Card>
     </>
   );
@@ -145,17 +207,18 @@ export function CaseDetails() {
   }
 
   return (
-    <>
+    <div className="case-page">
       <div className="filters">
         {back}
         <button className="btn primary" onClick={() => navigate(`/investigator/reports?caseId=${c.caseId}`)}><FileText size={16} />Go to Report</button>
-        <button className="btn" onClick={() => api.casePdf(c.caseId).then((b) => save(b, `${c.caseId}-report.pdf`), (e) => setError(e.message))}>Download PDF</button>
+        <PdfButton key={c.caseId} caseId={c.caseId} />
       </div>
       <Card title={c.caseId} icon={Folder} action={<Badge value={c.status} />}>
-        <Details items={[['Fraud Category', c.fraudCategory], ['Suspect Account', c.accountReference], ['Risk Score', <Score value={c.riskScore} />], ['Risk Level', <Level score={c.riskScore} />],
+        <Details items={[['Fraud Category', c.fraudCategory], ['Case Status', label(c.status)], ['Suspect Account', c.accountReference], ['Selected by', { MANUAL: 'Investigator (manual)', COMPLAINT_TRANSACTION: 'Complaint transaction' }[c.suspectSource]],
+          ['Risk Score', <Score value={c.riskScore} level={c.riskLevel} />], ['Risk Level', <Level level={c.riskLevel} />],
           ['Money received', money(account?.totalIn)], ['Money sent', money(account?.totalOut)], ['Dataset', c.datasetId], ['Investigator', c.assignedInvestigator], ['Created', dateTime(c.createdAt)]]} />
       </Card>
-      <div className="grid three">
+      <div className="grid case-info">
         <Card title="Why Was This Account Flagged?">
           <Msg error={suspect.error} />
           {!c.accountReference ? <p>No suspect account is linked to this case.</p>
@@ -184,6 +247,6 @@ export function CaseDetails() {
           </span>
         </div>
       </Card>
-    </>
+    </div>
   );
 }

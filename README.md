@@ -54,7 +54,25 @@ Node 20.19+ (22 recommended), Python 3.10+, PostgreSQL 14+.
        npm run dev
 
 Open http://localhost:5173, register a user, or log in as your investigator.
-`samples/phase10_sample.csv` can be uploaded on Transaction Analysis.
+Upload `samples/phase10_sample.csv` on **Upload & Score** to check the setup. The page accepts CSV only
+(save Excel files as CSV). Columns: `transaction_id, from_account, to_account, amount, timestamp`,
+with a time zone on every timestamp.
+
+## Updating an existing copy
+Stop all three programs first. Keep your own `backend/.env`, `python-service/.env`, `backend/storage/`
+and `python-service/models/`. Then run `npm install` and `npm run migrate` in `backend/`, and start all three again.
+
+## Connecting PostgreSQL
+`DATABASE_URL=postgresql://USER:PASSWORD@localhost:5432/digitrace` in `backend/.env`.
+If the password has `@ : / # ?`, URL-encode it (`@` becomes `%40`). The PostgreSQL service must be running.
+
+## "The analysis service failed"
+The backend reached something at `PYTHON_SERVICE_URL`, but it did not answer successfully.
+1. Look at the backend terminal for `Analysis service answered HTTP <status>`.
+2. `500`: the Python terminal shows the error under `Analysis failed`.
+3. `404`: another program is on port 8000, or an old copy of the service is running.
+4. If Python packages changed, restart the service. A warning that a model was not loaded means you
+   should train a new one: `python -m app.ml.train --version v2 --synthetic`.
 
 ## Tests
 `backend`: set `TEST_DATABASE_URL` to a separate empty database, then `npm test`.

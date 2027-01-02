@@ -1,15 +1,16 @@
 // Investigation cases and their PDF report.
-import { randomBytes } from 'node:crypto';
-import { findDatasetRow, listTransactions } from '../repositories/analysisViews.js';
+import { findDatasetRow } from '../repositories/analysisViews.js';
 import { findInvestigatorKey } from '../repositories/investigator.js';
 import { AppError } from '../utils/AppError.js';
+import { buildReport } from './report.js';
+import { renderReport } from './reportPdf.js';
 
 const notFound = () => new AppError(404, 'NOT_FOUND', 'Case not found.');
 
 const SELECT = `
-  SELECT k.id, k.case_id AS "caseId", k.status, c.complaint_id AS "complaintId", d.dataset_id AS "datasetId",
+  SELECT k.id, k.case_id AS "caseId", k.status, k.suspect_source AS "suspectSource", c.complaint_id AS "complaintId", d.dataset_id AS "datasetId",
          a.account_ref AS "accountReference", k.fraud_category AS "fraudCategory", r.risk_score AS "riskScore",
-         i.investigator_id AS "assignedInvestigator",
+         r.risk_level AS "riskLevel", i.investigator_id AS "assignedInvestigator",
          (SELECT count(*)::int FROM transactions t WHERE t.dataset_id = k.dataset_id) AS "transactionCount",
          k.created_at AS "createdAt", k.updated_at AS "updatedAt"
   FROM cases k
@@ -24,9 +25,19 @@ const history = async (db, key) => (await db.query(
    FROM case_history h JOIN investigators i ON i.id = h.investigator_id
    WHERE h.case_id = $1 ORDER BY h.id`, [key])).rows;
 
-export const listCases = async (db) => ({
-  cases: (await db.query(`${SELECT} ORDER BY k.id DESC`)).rows.map(({ id, ...item }) => item),
-});
+// Dashboard counts cover every case, whatever the page is filtering on.
+const STATS = `
+  SELECT count(*)::int AS total,
+         count(*) FILTER (WHERE k.status = 'OPEN')::int AS active,
+         count(*) FILTER (WHERE k.status = 'OPEN' AND r.risk_level = 'HIGH')::int AS "highRiskOpen",
+         count(*) FILTER (WHERE k.status = 'CLOSED')::int AS resolved
+  FROM cases k
+  LEFT JOIN latest_account_risk r ON r.account_id = k.account_id`;
+
+export async function listCases(db) {
+  const [cases, stats] = await Promise.all([db.query(`${SELECT} ORDER BY k.id DESC`), db.query(STATS)]);
+  return { cases: cases.rows.map(({ id, ...item }) => item), stats: stats.rows[0] };
+}
 
 async function findCase(db, caseId) {
   const row = /^CASE\d{3,19}$/.test(caseId) && (await db.query(`${SELECT} WHERE k.case_id = $1`, [caseId])).rows[0];
@@ -36,7 +47,13 @@ async function findCase(db, caseId) {
 
 export async function caseDetails(db, caseId) {
   const { id, ...item } = await findCase(db, caseId);
-  return { ...item, history: await history(db, id) };
+  const complaint = (await db.query(
+    `SELECT title, description, category, amount::float8 AS amount, to_char(incident_date, 'YYYY-MM-DD') AS "incidentDate",
+            transaction_id AS "transactionId", status, to_char(transaction_date, 'YYYY-MM-DD') AS "transactionDate",
+            payment_method AS "paymentMethod", bank_name AS "bankName", recipient, recipient_name AS "recipientName",
+            recipient_upi_id AS "recipientUPIId", recipient_account_details AS "recipientAccountDetails"
+     FROM complaints WHERE complaint_id = $1`, [item.complaintId])).rows[0] ?? null;
+  return { ...item, complaint, history: await history(db, id) };
 }
 
 async function inTransaction(db, investigatorId, work) {
@@ -78,17 +95,18 @@ async function findSuspect(client, datasetKey, transactionRef, chosen) {
     const account = (await client.query(
       'SELECT id FROM accounts WHERE dataset_id = $1 AND account_ref = $2', [datasetKey, chosen])).rows[0];
     if (!account) throw new AppError(400, 'VALIDATION_ERROR', `Account ${chosen.slice(0, 100)} is not in this dataset.`);
-    return account.id;
+    return { id: account.id, source: 'MANUAL', note: `Suspect ${chosen} was selected manually.` };
   }
   const ref = (transactionRef ?? '').trim();
   const paid = ref && (await client.query(
     `SELECT to_account_id AS id FROM transactions WHERE dataset_id = $1 AND lower(transaction_ref) = lower($2)
      ORDER BY (transaction_ref = $2) DESC, id LIMIT 1`, [datasetKey, ref])).rows[0];
   if (!paid) {
-    throw new AppError(400, 'VALIDATION_ERROR',
-      "The complaint's transaction ID is not in this dataset. Enter the suspect account.");
+    // 422 tells the form to offer the list of accounts.
+    throw new AppError(422, 'TRANSACTION_NOT_FOUND',
+      "The complaint's transaction ID is not in this dataset. Select the suspect account.");
   }
-  return paid.id;
+  return { id: paid.id, source: 'COMPLAINT_TRANSACTION', note: null };
 }
 
 export async function createCase(db, investigatorId, body = {}) {
@@ -105,14 +123,14 @@ export async function createCase(db, investigatorId, body = {}) {
     let made;
     try {
       made = (await client.query(
-        `INSERT INTO cases (complaint_id, dataset_id, assigned_investigator_id, account_id, fraud_category)
-         VALUES ($1, $2, $3, $4, $5) RETURNING id, case_id AS "caseId", status`,
-        [complaint.id, dataset.id, investigatorKey, suspect, (complaint.category || complaint.title).slice(0, 100)])).rows[0];
+        `INSERT INTO cases (complaint_id, dataset_id, assigned_investigator_id, account_id, fraud_category, suspect_source)
+         VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, case_id AS "caseId", status`,
+        [complaint.id, dataset.id, investigatorKey, suspect.id, (complaint.category || complaint.title).slice(0, 100), suspect.source])).rows[0];
     } catch (err) {
       if (err.code === '23505') throw new AppError(409, 'CASE_EXISTS', 'This complaint already has an open case.');
       throw err;
     }
-    await record(client, made.id, investigatorKey, made.caseId, 'CASE_CREATED');
+    await record(client, made.id, investigatorKey, made.caseId, 'CASE_CREATED', suspect.note);
     return { caseId: made.caseId, status: made.status };
   });
 }
@@ -124,6 +142,9 @@ export async function updateCase(db, investigatorId, caseId, body = {}) {
   return inTransaction(db, investigatorId, async (client, investigatorKey) => {
     const current = (await client.query('SELECT status FROM cases WHERE id = $1 FOR UPDATE', [id])).rows[0];
     if (current.status === body.status && !remark) return { caseId, status: current.status };
+    if (current.status !== body.status && !remark) {
+      throw new AppError(400, 'VALIDATION_ERROR', 'A remark is required to close or reopen a case.');
+    }
     const action = current.status === body.status ? 'CASE_UPDATED' : body.status === 'CLOSED' ? 'CASE_CLOSED' : 'CASE_REOPENED';
     try {
       await client.query(
@@ -138,48 +159,12 @@ export async function updateCase(db, investigatorId, caseId, body = {}) {
   });
 }
 
-export async function caseReport(db, config, investigatorId, caseId) {
-  const { id, ...item } = await findCase(db, caseId);
-  if (!config.analysisUrl) throw new AppError(503, 'REPORT_UNAVAILABLE', 'The report service is not set up.');
-  const complaint = (await db.query(
-    `SELECT complaint_id AS "complaintId", title, description, category, amount::float8 AS amount,
-            to_char(incident_date, 'YYYY-MM-DD') AS "incidentDate", transaction_id AS "transactionId", status
-     FROM complaints WHERE complaint_id = $1`, [item.complaintId])).rows[0];
-  const dataset = (await db.query(
-    `SELECT d.id, d.dataset_id AS "datasetId", d.status, d.original_filename AS filename, d.uploaded_at AS "uploadedAt",
-            i.investigator_id AS "uploadedBy", d.processing_completed_at AS "completedAt"
-     FROM datasets d JOIN investigators i ON i.id = d.uploaded_by WHERE d.dataset_id = $1`, [item.datasetId])).rows[0];
-  if (dataset?.status !== 'COMPLETED') throw new AppError(409, 'NOT_ANALYSED', 'Run the dataset analysis before making a report.');
-  const accounts = (await db.query(
-    `SELECT a.account_ref AS "accountId", r.risk_score AS "riskScore", r.risk_level AS "riskLevel",
-            COALESCE((SELECT json_agg(e.explanation ORDER BY e.id) FROM risk_explanations e WHERE e.risk_result_id = r.id), '[]') AS reasons
-     FROM latest_account_risk r JOIN accounts a ON a.id = r.account_id WHERE r.dataset_id = $1`, [dataset.id])).rows;
-  if (!accounts.length) throw new AppError(409, 'NOT_ANALYSED', 'No risk scores yet. Train the model and run the analysis again.');
-  const transactions = (await listTransactions(db, dataset.id)).map((t) => ({
-    transaction_id: t.id, from_account: t.source, to_account: t.target, amount: t.amount, timestamp: t.timestamp,
-  }));
-  const { id: datasetKey, ...datasetInfo } = dataset;
-  const now = new Date();
-  const payload = {
-    case: item, complaint, dataset: datasetInfo, accounts, transactions, history: await history(db, id),
-    reportId: `RPT-${caseId}-${now.getTime()}-${randomBytes(3).toString('hex').toUpperCase()}`,
-    generatedAt: now.toISOString(), requestedBy: investigatorId,
-  };
-  let response, bytes;
-  try {
-    response = await fetch(`${config.analysisUrl}/internal/report`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Internal-Secret': config.analysisSecret },
-      body: JSON.stringify(payload), redirect: 'error', signal: AbortSignal.timeout(config.analysisTimeoutMs),
-    });
-    bytes = Buffer.from(await response.arrayBuffer());
-  } catch {
-    throw new AppError(503, 'REPORT_UNAVAILABLE', 'The report service is not reachable. Start the Python service.');
-  }
-  if (!response.ok || bytes.subarray(0, 4).toString() !== '%PDF') {
-    console.error(`Report for ${caseId} failed (${response.status}): ${bytes.toString().slice(0, 300)}`);
-    throw new AppError(502, 'REPORT_FAILED', 'The report could not be generated.');
-  }
-  await inTransaction(db, investigatorId, (client, key) => record(client, id, key, caseId, 'REPORT_GENERATED'));
+export const caseReportPreview = async (db, caseId) => buildReport(db, await findCase(db, caseId));
+
+// The PDF is made here, so a download does not depend on the Python service.
+export async function caseReport(db, investigatorId, caseId) {
+  const item = await findCase(db, caseId);
+  const bytes = await renderReport(await buildReport(db, item));
+  await inTransaction(db, investigatorId, (client, key) => record(client, item.id, key, caseId, 'REPORT_GENERATED'));
   return bytes;
 }

@@ -20,7 +20,8 @@ const SOURCE = `(SELECT al.*,
    JOIN accounts ac ON ac.id = c.account_id
    WHERE d.dataset_id = al.dataset_id AND ac.account_ref = al.account_id
    ORDER BY (c.status = 'OPEN') DESC, c.created_at DESC LIMIT 1
- ) linked ON true) AS a`;
+ ) linked ON true
+ WHERE al.alert_type <> 'DATASET_ANALYSIS') AS a`;
 const CATEGORIES = ['HIGH_RISK_ACCOUNT', 'SUSPICIOUS_TRANSACTION', 'SUSPICIOUS_NETWORK', 'ANALYSIS_COMPLETED', 'ANALYSIS_FAILED', 'ANALYSIS_ISSUE'];
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -72,8 +73,8 @@ module.exports = function alertRoutes({ pool, auth, getInvestigatorId }) {
 
   router.get('/statistics', wrap(async (req, res) => {
     const group = async (col) => Object.fromEntries(
-      (await pool.query(`SELECT ${col} AS k, count(*)::int AS n FROM alerts GROUP BY ${col}`)).rows.map((r) => [r.k, r.n]));
-    const recent = await pool.query(`SELECT count(*)::int AS n FROM alerts WHERE created_at > now() - interval '24 hours'`);
+      (await pool.query(`SELECT ${col} AS k, count(*)::int AS n FROM alerts WHERE alert_type <> 'DATASET_ANALYSIS' GROUP BY ${col}`)).rows.map((r) => [r.k, r.n]));
+    const recent = await pool.query(`SELECT count(*)::int AS n FROM alerts WHERE alert_type <> 'DATASET_ANALYSIS' AND created_at > now() - interval '24 hours'`);
     res.json({ bySeverity: await group('severity'), byStatus: await group('status'), byType: await group('alert_type'), last24Hours: recent.rows[0].n });
   }));
 

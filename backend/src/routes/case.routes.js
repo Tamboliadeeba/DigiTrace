@@ -13,7 +13,14 @@ export function caseRoutes(config, db) {
     res.set('Cache-Control', 'no-store').json(await caseReportPreview(db, req.params.caseId));
   });
   router.get('/:caseId/report', async (req, res) => {
-    const pdf = await caseReport(db, config, req.user.id, req.params.caseId);
+    const pdf = await caseReport(db, req.user.id, req.params.caseId);
+    // A failed notification must not block the download.
+    await db.query(
+      `INSERT INTO notifications (investigator_id, title, message, type, dedupe_key)
+       SELECT id, 'Report generated', $2::text, 'REPORT', 'REPORT:' || $3::text FROM investigators WHERE investigator_id = $1
+       ON CONFLICT (investigator_id, dedupe_key) DO UPDATE SET occurrences = notifications.occurrences + 1,
+         last_occurred_at = now(), is_read = false, read_at = NULL`,
+      [req.user.id, `Report for ${req.params.caseId} has been generated`, req.params.caseId]).catch((e) => console.error(e.message));
     res.set({
       'Content-Type': 'application/pdf', 'Cache-Control': 'no-store',
       'Content-Disposition': `attachment; filename="DigiTrace_${req.params.caseId}_Report.pdf"`,

@@ -4,7 +4,7 @@ import { ArrowRight, Clock, Cpu, Eye, EyeOff, FileSearch, FileText, Lock, LockKe
 import { api } from '../api/index.js';
 import { USE_MOCK } from '../api/client.js';
 import { getSession, saveSession } from '../session.js';
-import { WorldMap } from '../components/Artwork.jsx';
+import { Background, WorldMap } from '../components/Artwork.jsx';
 import { Fingerprint } from '../components/Art.jsx';
 import { Msg } from '../components/ui.jsx';
 import logo from '../assets/logo.png';
@@ -27,7 +27,7 @@ function Input({ icon: Icon, type = 'text', label, ...props }) {
 function Shell({ headline, text, features, tone = '', children }) {
   return (
     <main className={`auth ${tone}`}>
-      <Fingerprint className="auth-print" />
+      <Background /><Fingerprint className="auth-print" />
       <section className="auth-promo">
         <Link to="/" className="logo big"><img src={logo} alt="" /><span>Digi<b>Trace</b></span></Link>
         <p className="tagline">Every Transaction Leaves a Trace. Every Fraud Leaves a Signal.</p>

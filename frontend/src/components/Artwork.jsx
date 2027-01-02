@@ -47,3 +47,26 @@ export function WorldMap() {
     </svg>
   );
 }
+
+export function Background() {
+  return (
+    <svg className="background" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <g stroke="var(--royal)" strokeWidth="1" fill="none" opacity=".45">
+        <path d="M0 80h160l40 40h120M1600 140h-130l-40 40h-90M1600 760h-180l-50-50M700 0v60l50 50h110M0 520h60l30 30" />
+        <path d="M900 90l160 60 130-100 220 80M800 820l150-60 120 90" />
+      </g>
+      <g fill="var(--cyan)">
+        {[[320, 120], [860, 110], [900, 90], [1060, 150], [1190, 50], [1410, 130], [1340, 180], [950, 760]].map(([x, y]) =>
+          <circle key={`${x}-${y}`} cx={x} cy={y} r="3.500" />)}
+      </g>
+      {/* bank building */}
+      <g className="bank" transform="translate(700 180)" stroke="var(--royal)" strokeWidth="2" fill="none" opacity=".55">
+        <path d="M0 45L70 5l70 40zM8 55h124M20 55v70M45 55v70M70 55v70M95 55v70M120 55v70M5 125h130M0 138h140" />
+      </g>
+      {/* data bars */}
+      <g fill="var(--royal)" opacity=".3">
+        {[40, 75, 55, 100, 70, 125, 90].map((h, i) => <rect key={i} x={830 + i * 18} y={900 - h} width="9" height={h} />)}
+      </g>
+    </svg>
+  );
+}

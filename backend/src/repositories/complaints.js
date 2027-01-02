@@ -4,8 +4,9 @@
 export const insertComplaint = async (db, userId, c) => (await db.query(`
   WITH created AS (
     INSERT INTO complaints (user_id, title, description, amount, incident_date, category,
-                            transaction_id, transaction_date, payment_method, bank_name, recipient)
-    SELECT id, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11 FROM users WHERE user_id = $1
+                            transaction_id, transaction_date, payment_method, bank_name, recipient,
+                            recipient_name, recipient_upi_id, recipient_account_details)
+    SELECT id, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14 FROM users WHERE user_id = $1
     RETURNING user_id, complaint_id, status
   ), logged AS (
     INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, details)
@@ -17,7 +18,8 @@ export const insertComplaint = async (db, userId, c) => (await db.query(`
   )
   SELECT complaint_id AS "complaintId", status FROM created`,
   [userId, c.title, c.description, c.amount, c.incidentDate, c.category,
-    c.transactionId, c.transactionDate, c.paymentMethod, c.bank, c.recipient])).rows[0];
+    c.transactionId, c.transactionDate, c.paymentMethod, c.bankName, c.recipient,
+    c.recipientName, c.recipientUPIId, c.recipientAccountDetails])).rows[0];
 
 export const listComplaints = async (db, userId) => (await db.query(`
   SELECT c.complaint_id AS "complaintId", c.title, c.amount::float8 AS amount, c.status, c.category,
@@ -34,7 +36,9 @@ export const findComplaint = async (db, complaintId, ownerId) => (await db.query
   SELECT c.complaint_id AS "complaintId", c.title, c.description, c.amount::float8 AS amount, c.status, c.category,
          c.transaction_id AS "transactionId", to_char(c.incident_date, 'YYYY-MM-DD') AS "incidentDate",
          to_char(c.transaction_date, 'YYYY-MM-DD') AS "transactionDate", c.payment_method AS "paymentMethod",
-         c.bank_name AS bank, c.recipient, c.remark, u.name AS "userName",
+         c.bank_name AS "bankName", c.recipient, c.recipient_name AS "recipientName",
+         c.recipient_upi_id AS "recipientUPIId", c.recipient_account_details AS "recipientAccountDetails",
+         c.remark, u.name AS "userName",
          EXISTS (SELECT 1 FROM cases k WHERE k.complaint_id = c.id) AS "hasCase",
          c.created_at AS "createdAt", c.updated_at AS "updatedAt",
          COALESCE((SELECT json_agg(json_build_object('evidenceId', e.evidence_id, 'fileName', e.original_name, 'fileType', e.mime_type,
